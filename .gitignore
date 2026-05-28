@@ -1,0 +1,31 @@
+# User data (never commit)
+profile.json
+chrome.storage.local.dump
+
+# Personal artifacts
+WanLuo_intern.docx
+proposal.docx
+*.pdf
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Node
+node_modules/
+dist/
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+
+# Eval outputs
+eval/results/

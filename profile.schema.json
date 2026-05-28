@@ -1,0 +1,315 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/WAN519/JobHunter/schemas/profile.schema.json",
+  "title": "JobHunter Master Profile",
+  "description": "User's structured career profile. Lives locally (chrome.storage.local), never committed. Used by Tailor/CoverLetter nodes to generate JD-specific application materials.",
+  "type": "object",
+  "required": ["version", "meta", "basic", "experiences", "skills"],
+  "properties": {
+    "version": {
+      "type": "string",
+      "const": "1.0"
+    },
+
+    "meta": {
+      "type": "object",
+      "required": ["career_stage"],
+      "properties": {
+        "career_stage": {
+          "type": "string",
+          "enum": ["intern", "new-grad", "junior", "mid", "senior", "staff", "principal"],
+          "description": "Drives prompt selection and JD filtering"
+        },
+        "last_updated": {"type": "string", "format": "date-time"}
+      }
+    },
+
+    "basic": {
+      "type": "object",
+      "required": ["name", "email"],
+      "properties": {
+        "name":      {"type": "string"},
+        "email":     {"type": "string", "format": "email"},
+        "phone":     {"type": ["string", "null"]},
+        "location":  {"type": ["string", "null"]},
+        "linkedin":  {"type": ["string", "null"]},
+        "github":    {"type": ["string", "null"]},
+        "portfolio": {"type": ["string", "null"]},
+        "blog":      {"type": ["string", "null"]},
+        "twitter":   {"type": ["string", "null"]}
+      }
+    },
+
+    "languages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "level"],
+        "properties": {
+          "name":  {"type": "string"},
+          "level": {"type": "string", "enum": ["native", "professional", "conversational", "elementary"]}
+        }
+      }
+    },
+
+    "summary": {
+      "type": ["string", "null"],
+      "description": "1-3 sentence self-positioning. User-edited."
+    },
+
+    "education": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "school", "degree", "start"],
+        "properties": {
+          "id":         {"type": "string", "description": "Stable ID, e.g. edu_neu"},
+          "school":     {"type": "string"},
+          "degree":     {"type": "string", "description": "BS, MS, PhD, BE, etc."},
+          "field":      {"type": ["string", "null"]},
+          "location":   {"type": ["string", "null"]},
+          "start":      {"type": "string", "pattern": "^\\d{4}-\\d{2}$"},
+          "end":        {"type": ["string", "null"], "description": "YYYY-MM or null if ongoing"},
+          "gpa":        {"type": ["string", "null"]},
+          "highlights": {"type": "array", "items": {"type": "string"}},
+          "is_current": {"type": "boolean", "default": false}
+        }
+      }
+    },
+
+    "experiences": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/experience"}
+    },
+
+    "skills": {
+      "type": "object",
+      "description": "Free-form per-category. Categories below are conventions; users can add more.",
+      "properties": {
+        "languages":      {"type": "array", "items": {"$ref": "#/$defs/skill_with_proficiency"}},
+        "ml_ai":          {"type": "array", "items": {"$ref": "#/$defs/skill_with_proficiency"}},
+        "backend_db":     {"type": "array", "items": {"oneOf": [{"type": "string"}, {"$ref": "#/$defs/skill_with_proficiency"}]}},
+        "frontend":       {"type": "array", "items": {"oneOf": [{"type": "string"}, {"$ref": "#/$defs/skill_with_proficiency"}]}},
+        "tools_infra":    {"type": "array", "items": {"oneOf": [{"type": "string"}, {"$ref": "#/$defs/skill_with_proficiency"}]}},
+        "domain":         {"type": "array", "items": {"type": "string"}},
+        "certifications": {"type": "array", "items": {"$ref": "#/$defs/certification"}}
+      },
+      "additionalProperties": true
+    },
+
+    "preferences": {
+      "type": "object",
+      "properties": {
+        "target_roles":         {"type": "array", "items": {"type": "string"}},
+        "exclude_roles":        {"type": "array", "items": {"type": "string"}},
+        "target_locations":     {"type": "array", "items": {"type": "string"}},
+        "remote_ok":            {"type": "boolean"},
+        "internship_term":      {"type": ["string", "null"], "description": "e.g. Summer-2026, Fall-2026, null if not seeking intern"},
+        "industries_preferred": {"type": "array", "items": {"type": "string"}},
+        "industries_avoided":   {"type": "array", "items": {"type": "string"}},
+        "company_size":         {"type": "array", "items": {"type": "string", "enum": ["solo", "startup", "mid-stage", "scale-up", "public", "faang"]}},
+        "min_salary_usd":       {"type": ["number", "null"]},
+        "min_salary_currency":  {"type": "string", "default": "USD"},
+        "deal_breakers":        {"type": "array", "items": {"type": "string"}},
+        "visa_status":          {"type": ["string", "null"], "description": "Optional; user-defined free-text or token like F1-OPT, GC, citizen"}
+      }
+    },
+
+    "writing_style": {
+      "type": "object",
+      "properties": {
+        "tone":              {"type": "string", "description": "e.g. concise, technical, metric-driven"},
+        "voice":             {"type": "string", "description": "e.g. first-person past-tense, implicit subject"},
+        "preferred_verbs":   {"type": "array", "items": {"type": "string"}},
+        "avoid_verbs":       {"type": "array", "items": {"type": "string"}},
+        "metric_density":    {"type": "string", "enum": ["low", "medium", "high"]},
+        "length_per_bullet": {
+          "type": "object",
+          "properties": {
+            "min_words": {"type": "integer", "minimum": 1},
+            "max_words": {"type": "integer", "minimum": 1}
+          }
+        }
+      }
+    },
+
+    "recommenders": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name":         {"type": "string"},
+          "title":        {"type": ["string", "null"]},
+          "org":          {"type": ["string", "null"]},
+          "email":        {"type": ["string", "null"]},
+          "relationship": {"type": ["string", "null"]},
+          "notes":        {"type": ["string", "null"]}
+        }
+      }
+    },
+
+    "paragraph_templates": {
+      "type": "object",
+      "description": "Reusable prose snippets the user has approved",
+      "properties": {
+        "cover_letter_opener": {"type": ["string", "null"]},
+        "cover_letter_closer": {"type": ["string", "null"]},
+        "self_intro_short":    {"type": ["string", "null"]},
+        "why_this_company":    {"type": ["string", "null"]}
+      },
+      "additionalProperties": {"type": "string"}
+    }
+  },
+
+  "$defs": {
+
+    "experience": {
+      "type": "object",
+      "required": ["id", "type", "title", "org", "start", "status"],
+      "properties": {
+        "id":         {"type": "string", "description": "Stable ID, e.g. exp_retainiq"},
+        "type": {
+          "type": "string",
+          "enum": [
+            "work", "internship", "project", "hackathon", "competition",
+            "research", "open-source", "paper", "talk", "teaching", "volunteer"
+          ]
+        },
+        "title":      {"type": "string"},
+        "org":        {"type": "string"},
+        "location":   {"type": ["string", "null"]},
+        "start":      {"type": "string", "pattern": "^\\d{4}-\\d{2}$"},
+        "end":        {"type": ["string", "null"]},
+        "status":     {"type": "string", "enum": ["shipped", "in_progress", "archived"]},
+        "summary":    {"type": ["string", "null"]},
+        "tech_stack": {"type": "array", "items": {"type": "string"}},
+        "links": {
+          "type": "object",
+          "properties": {
+            "github":  {"type": ["string", "null"]},
+            "demo":    {"type": ["string", "null"]},
+            "paper":   {"type": ["string", "null"]},
+            "kaggle":  {"type": ["string", "null"]},
+            "blog":    {"type": ["string", "null"]}
+          },
+          "additionalProperties": {"type": ["string", "null"]}
+        },
+        "bullets":    {"type": "array", "items": {"$ref": "#/$defs/bullet"}}
+      }
+    },
+
+    "bullet": {
+      "type": "object",
+      "required": ["id", "raw_text", "surface_priority"],
+      "properties": {
+        "id":               {"type": "string", "description": "Stable ID, e.g. b_retainiq_pipeline"},
+        "project_name":     {"type": ["string", "null"], "description": "Optional sub-grouping when one experience has multiple named projects"},
+        "raw_text":         {"type": "string"},
+        "surface_priority": {
+          "type": "string",
+          "enum": ["high", "medium", "low"],
+          "description": "high = Tailor considers always; medium = considered if relevant; low = only if JD strongly matches"
+        },
+
+        "atoms": {
+          "type": "object",
+          "description": "Structured decomposition for matching/ranking. Used for SELECTION, raw_text is used for rewriting base.",
+          "properties": {
+            "actions":      {"type": "array", "items": {"type": "string"}, "description": "Verbs used"},
+            "deliverable":  {"type": ["string", "null"]},
+            "architecture": {"type": ["string", "null"]},
+            "components":   {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {"type": "string"},
+                  "role": {"type": "string"}
+                }
+              }
+            },
+            "techniques":   {"type": "array", "items": {"type": "string"}},
+            "scale":        {"type": "object", "additionalProperties": true},
+            "metric":       {"type": "object", "additionalProperties": true},
+            "outcome":      {"type": ["string", "null"]},
+            "scope":        {"type": ["string", "null"]},
+            "recognition":  {"type": ["string", "null"]},
+            "role":         {"type": ["string", "null"], "description": "User's role on the team"}
+          }
+        },
+
+        "tags": {
+          "type": "object",
+          "properties": {
+            "skills":           {"type": "array", "items": {"type": "string"}},
+            "tech":             {"type": "array", "items": {"type": "string"}},
+            "domain":           {"type": "array", "items": {"type": "string"}},
+            "seniority_signal": {"type": "string", "enum": ["lead", "ic", "team-member", "individual"]},
+            "bullet_type":      {"type": "string", "description": "e.g. architecture, debugging-impact, ml-modeling, framework-engineering"},
+            "awards":           {"type": "array", "items": {"type": "string"}}
+          }
+        },
+
+        "variants": {
+          "type": "array",
+          "description": "Past tailored versions, kept for reuse and consistency.",
+          "items": {
+            "type": "object",
+            "required": ["id", "text"],
+            "properties": {
+              "id":             {"type": "string"},
+              "text":           {"type": "string"},
+              "generated_for":  {"type": ["string", "null"], "description": "JD or application ID"},
+              "created_at":     {"type": "string", "format": "date-time"},
+              "model":          {"type": "string", "description": "Model that produced it"}
+            }
+          }
+        },
+
+        "usage": {
+          "type": "object",
+          "properties": {
+            "times_used":   {"type": "integer", "minimum": 0, "default": 0},
+            "last_used":    {"type": ["string", "null"], "format": "date-time"},
+            "applications": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "company": {"type": "string"},
+                  "role":    {"type": "string"},
+                  "date":    {"type": "string", "format": "date"},
+                  "jd_id":   {"type": ["string", "null"]}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+
+    "skill_with_proficiency": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name":  {"type": "string"},
+        "years": {"type": ["integer", "null"], "minimum": 0},
+        "level": {"type": "string", "enum": ["learning", "basic", "intermediate", "advanced", "expert"]},
+        "core":  {"type": "boolean", "default": false, "description": "true = headline skill, surface prominently"}
+      }
+    },
+
+    "certification": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name":   {"type": "string"},
+        "issuer": {"type": ["string", "null"]},
+        "year":   {"type": ["integer", "null"]},
+        "link":   {"type": ["string", "null"]}
+      }
+    }
+
+  }
+}
