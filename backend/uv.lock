@@ -607,6 +607,7 @@ dependencies = [
     { name = "numpy" },
     { name = "openai" },
     { name = "pydantic-settings" },
+    { name = "pyyaml" },
     { name = "tenacity" },
 ]
 
@@ -625,6 +626,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.4.6" },
     { name = "openai", specifier = ">=2.38.0" },
     { name = "pydantic-settings", specifier = ">=2.14.1" },
+    { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "tenacity", specifier = ">=9.1.4" },
 ]
 

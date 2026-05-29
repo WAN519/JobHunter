@@ -4,19 +4,20 @@ import json
 
 import pytest
 
-from app.graph.nodes.analyzer import _parse_analyzer_response
-from app.graph.prompts.analyzer import (
-    ANALYZER_SYSTEM_PROMPT,
+from app.graph.nodes.analyzer import (
     ANALYZER_USER_TEMPLATE,
+    _parse_analyzer_response,
     build_analyzer_system,
 )
+from app.skills._loader import load_skill
 
 from .helpers import SAMPLE_PROFILE, VALID_ANALYZER_JSON
 
 
-def test_build_analyzer_system_includes_profile_in_xml_tag():
+def test_build_analyzer_system_includes_skill_body_and_profile_in_xml_tag():
     system = build_analyzer_system(SAMPLE_PROFILE)
-    assert ANALYZER_SYSTEM_PROMPT in system
+    skill_body = load_skill("analyzer").body
+    assert skill_body in system
     assert "<master_profile>" in system
     assert "</master_profile>" in system
     assert "exp_test_hackathon" in system

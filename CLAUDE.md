@@ -181,8 +181,11 @@ Master Profile (~5K tokens, fixed per user) goes at the **front** of every Tailo
   │   ├── pyproject.toml
   │   ├── app/
   │   │   ├── main.py             ← FastAPI app
-  │   │   ├── providers/          ← LLMProvider abstraction (anthropic, ollama)
-  │   │   ├── graph/              ← LangGraph nodes (analyzer, tailor, cover_letter)
+  │   │   ├── settings.py         ← Pydantic Settings (env)
+  │   │   ├── providers/          ← LLMProvider abstraction (anthropic, ollama, openai)
+  │   │   ├── graph/              ← LangGraph state machine + nodes (analyzer, tailor, cover_letter)
+  │   │   ├── skills/             ← Prompt skills (OpenClaw-style SKILL.md + frontmatter)
+  │   │   │   └── <skill>/SKILL.md
   │   │   ├── onboarding/         ← Onboarding Agent
   │   │   └── output/             ← .docx rendering
   │   └── tests/
@@ -336,7 +339,7 @@ Tracked as 13 tasks (see TaskList for live status).
 
 - **Update CLAUDE.md** when architecture or scope changes — this is the single source of truth.
 - **Schema changes** to `profile.schema.json` require parallel updates to `profile.example.json` and any backend validation code.
-- **Prompts are versioned in code, not free-floating** — keep them in `backend/app/prompts/` with a comment noting last-modified date and what they expect.
+- **Prompts live in `backend/app/skills/<name>/SKILL.md`** following the [OpenClaw](https://github.com/openclaw/openclaw) skill convention: YAML frontmatter with required `name` + `description` (quoted, short trigger phrase), plus a `metadata` block carrying `version`, `owner`, `eval`, `output_format`, `model_hint`, `cache`. Body is markdown. Keep it lean — move long examples to `references/`, scripts to `scripts/`, templates to `assets/`. Loaded via `app.skills._loader.load_skill(name)`.
 - **Eval before merging** prompt changes: run `eval/run_eval.py` on the golden JD set, ensure no regressions.
 - **No new dependencies without justification** — every npm/pip package added needs a comment explaining why it beats stdlib/existing tooling.
 - **No emojis in code or shipped UI** unless explicitly requested.

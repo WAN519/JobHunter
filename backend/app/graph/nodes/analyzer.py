@@ -6,8 +6,26 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from ...providers.base import LLMProvider, Message
-from ..prompts.analyzer import ANALYZER_USER_TEMPLATE, build_analyzer_system
+from ...skills._loader import load_skill
 from ..state import PipelineState
+
+
+_ANALYZER_SKILL = load_skill("analyzer")
+ANALYZER_USER_TEMPLATE = "<jd>\n{jd_text}\n</jd>"
+
+
+def build_analyzer_system(profile: dict[str, Any]) -> str:
+    """Concatenate the analyzer skill body with the master profile JSON.
+
+    The whole returned string goes into Anthropic's `system` field with
+    `cache_system=True` so the static skill body + profile become the
+    cached prefix.
+    """
+    profile_json = json.dumps(profile, ensure_ascii=False, indent=2)
+    return (
+        f"{_ANALYZER_SKILL.body}\n\n"
+        f"<master_profile>\n{profile_json}\n</master_profile>"
+    )
 
 
 _REQUIRED_FIELDS = {
