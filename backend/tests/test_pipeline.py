@@ -45,8 +45,8 @@ async def test_pipeline_high_match_passes_all_gates():
     llm = FakeLLMProvider(response_text=_high_match_json())
 
     pipeline = build_pipeline(
-        llm_provider=llm,
-        llm_model="fake-llm",
+        analyzer_llm=llm,
+        analyzer_model="fake-llm",
         embedding_provider=embed,
         embedding_model="fake-emb",
         prefilter_threshold=0.6,
@@ -68,8 +68,8 @@ async def test_pipeline_low_prefilter_short_circuits_analyzer():
     llm = FakeLLMProvider(response_text=_high_match_json())
 
     pipeline = build_pipeline(
-        llm_provider=llm,
-        llm_model="fake-llm",
+        analyzer_llm=llm,
+        analyzer_model="fake-llm",
         embedding_provider=embed,
         embedding_model="fake-emb",
         prefilter_threshold=0.6,
@@ -91,8 +91,8 @@ async def test_pipeline_high_prefilter_low_analyzer_rejects():
     llm = FakeLLMProvider(response_text=_low_match_json())
 
     pipeline = build_pipeline(
-        llm_provider=llm,
-        llm_model="fake-llm",
+        analyzer_llm=llm,
+        analyzer_model="fake-llm",
         embedding_provider=embed,
         embedding_model="fake-emb",
         prefilter_threshold=0.6,
@@ -106,3 +106,72 @@ async def test_pipeline_high_prefilter_low_analyzer_rejects():
     assert final["status"] == "rejected_analyzer"
     assert final["analyzer_score"] == 0.20
     assert len(llm.calls) == 1
+
+
+async def test_pipeline_passing_match_reaches_tailor():
+    embed = FakeEmbeddingProvider([[1.0, 0.0], [1.0, 0.0]])
+    analyzer_llm = FakeLLMProvider(response_text=_high_match_json())
+    tailor_response = json.dumps(
+        {
+            "selected_bullets": [
+                {
+                    "experience_id": "exp_test_hackathon",
+                    "bullet_id": "b_test_1",
+                    "original_text": "Shipped a multi-agent pipeline.",
+                    "tailored_text": "Shipped a multi-agent LangGraph pipeline for the platform.",
+                    "justification": "JD highlights LangGraph + multi-agent.",
+                }
+            ],
+            "summary": "Agentic AI engineer with shipped multi-agent work.",
+            "_warnings": [],
+        }
+    )
+    tailor_llm = FakeLLMProvider(response_text=tailor_response)
+
+    pipeline = build_pipeline(
+        analyzer_llm=analyzer_llm,
+        analyzer_model="fake-analyzer",
+        tailor_llm=tailor_llm,
+        tailor_model="fake-tailor",
+        embedding_provider=embed,
+        embedding_model="fake-emb",
+        prefilter_threshold=0.6,
+        analyzer_threshold=0.7,
+    )
+
+    final = await pipeline.ainvoke(
+        {"jd_text": SAMPLE_JD, "profile": SAMPLE_PROFILE}
+    )
+
+    assert final["status"] == "passed"
+    assert len(final["tailored_bullets"]) == 1
+    assert final["tailored_bullets"][0]["bullet_id"] == "b_test_1"
+    assert "LangGraph" in final["tailored_bullets"][0]["tailored_text"]
+    assert final["tailor_warnings"] == []
+    assert len(analyzer_llm.calls) == 1
+    assert len(tailor_llm.calls) == 1
+
+
+async def test_pipeline_rejected_analyzer_does_not_call_tailor():
+    embed = FakeEmbeddingProvider([[1.0, 0.0], [1.0, 0.0]])
+    analyzer_llm = FakeLLMProvider(response_text=_low_match_json())
+    tailor_llm = FakeLLMProvider(response_text="should not be called")
+
+    pipeline = build_pipeline(
+        analyzer_llm=analyzer_llm,
+        analyzer_model="fake-analyzer",
+        tailor_llm=tailor_llm,
+        tailor_model="fake-tailor",
+        embedding_provider=embed,
+        embedding_model="fake-emb",
+        prefilter_threshold=0.6,
+        analyzer_threshold=0.7,
+    )
+
+    final = await pipeline.ainvoke(
+        {"jd_text": SAMPLE_JD, "profile": SAMPLE_PROFILE}
+    )
+
+    assert final["status"] == "rejected_analyzer"
+    assert len(tailor_llm.calls) == 0
+    assert "tailored_bullets" not in final

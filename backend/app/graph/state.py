@@ -35,6 +35,11 @@ class PipelineState(TypedDict, total=False):
     key_gaps: list[str]
     stage_alignment: Literal["match", "stretch_up", "stretch_down", "mismatch"]
 
+    # Tailor outputs
+    tailored_bullets: list[dict[str, Any]]
+    tailor_summary: str
+    tailor_warnings: list[str]
+
     # Aggregated outputs
     status: Status
     total_cost_usd: float

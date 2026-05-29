@@ -12,28 +12,36 @@ from ..providers.factory import (
 from ..settings import get_settings
 from .nodes.analyzer import make_analyzer_node
 from .nodes.prefilter import make_prefilter_node
+from .nodes.tailor import make_tailor_node
 from .state import PipelineState
 
 
 def build_pipeline(
     *,
-    llm_provider: LLMProvider,
-    llm_model: str,
+    analyzer_llm: LLMProvider,
+    analyzer_model: str,
     embedding_provider: EmbeddingProvider,
     embedding_model: str,
     prefilter_threshold: float,
     analyzer_threshold: float,
+    tailor_llm: LLMProvider | None = None,
+    tailor_model: str | None = None,
     checkpointer: Any = None,
 ):
     """Compile the JD-evaluation LangGraph pipeline.
 
     Pipeline:
-        START → prefilter → (gate) → analyzer → END
-                            ↓
-                           END (rejected_prefilter)
+        START → prefilter → (gate) → analyzer → (gate) → tailor → END
+                              ↓                     ↓
+                             END                   END (rejected_analyzer)
+                             (rejected_prefilter)
 
-    Caller is responsible for providing fully-constructed LLM and embedding
-    providers. Use `build_default_pipeline()` to wire from settings/factory.
+    If `tailor_llm` is None, the analyzer's "passed" path routes straight to
+    END. This matches the early scaffolding usage; production should always
+    pass a tailor provider.
+
+    Caller constructs providers explicitly so tests can inject fakes.
+    Use `build_default_pipeline()` to wire from settings/factory.
     """
     prefilter = make_prefilter_node(
         embedding_provider=embedding_provider,
@@ -41,8 +49,8 @@ def build_pipeline(
         threshold=prefilter_threshold,
     )
     analyzer = make_analyzer_node(
-        llm_provider=llm_provider,
-        llm_model=llm_model,
+        llm_provider=analyzer_llm,
+        llm_model=analyzer_model,
         threshold=analyzer_threshold,
     )
 
@@ -56,7 +64,21 @@ def build_pipeline(
         lambda s: END if s.get("status") == "rejected_prefilter" else "analyzer",
         {END: END, "analyzer": "analyzer"},
     )
-    g.add_edge("analyzer", END)
+
+    if tailor_llm is not None and tailor_model is not None:
+        tailor = make_tailor_node(
+            llm_provider=tailor_llm,
+            llm_model=tailor_model,
+        )
+        g.add_node("tailor", tailor)
+        g.add_conditional_edges(
+            "analyzer",
+            lambda s: "tailor" if s.get("status") == "passed" else END,
+            {"tailor": "tailor", END: END},
+        )
+        g.add_edge("tailor", END)
+    else:
+        g.add_edge("analyzer", END)
 
     if checkpointer is not None:
         return g.compile(checkpointer=checkpointer)
@@ -66,11 +88,14 @@ def build_pipeline(
 def build_default_pipeline(checkpointer: Any = None):
     """Wire providers and thresholds from settings/factory (production path)."""
     settings = get_settings()
-    llm_provider, llm_model = get_llm_provider_and_model("analyzer")
+    analyzer_llm, analyzer_model = get_llm_provider_and_model("analyzer")
+    tailor_llm, tailor_model = get_llm_provider_and_model("tailor")
     embedding_provider, embedding_model = get_embedding_provider_and_model()
     return build_pipeline(
-        llm_provider=llm_provider,
-        llm_model=llm_model,
+        analyzer_llm=analyzer_llm,
+        analyzer_model=analyzer_model,
+        tailor_llm=tailor_llm,
+        tailor_model=tailor_model,
         embedding_provider=embedding_provider,
         embedding_model=embedding_model,
         prefilter_threshold=settings.prefilter_threshold,
