@@ -1,0 +1,33 @@
+const BACKEND_URL = 'http://localhost:8000'
+
+export interface HealthResponse {
+  status: string
+}
+
+export async function getHealth(): Promise<HealthResponse> {
+  const resp = await fetch(`${BACKEND_URL}/health`)
+  if (!resp.ok) throw new Error(`Health check failed: HTTP ${resp.status}`)
+  return resp.json() as Promise<HealthResponse>
+}
+
+export interface OnboardResponse {
+  profile: Record<string, unknown>
+  warnings: string[]
+  cost_usd: number
+  tokens_in: number
+  tokens_out: number
+  model: string
+}
+
+export async function onboard(resumeText: string): Promise<OnboardResponse> {
+  const resp = await fetch(`${BACKEND_URL}/api/onboard`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ resume_text: resumeText }),
+  })
+  if (!resp.ok) {
+    const detail = await resp.text().catch(() => '')
+    throw new Error(`Onboard failed: HTTP ${resp.status} ${detail}`)
+  }
+  return resp.json() as Promise<OnboardResponse>
+}
