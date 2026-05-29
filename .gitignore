@@ -29,3 +29,6 @@ dist/
 
 # Eval outputs
 eval/results/
+
+# LangGraph checkpoints
+.checkpoints.sqlite*

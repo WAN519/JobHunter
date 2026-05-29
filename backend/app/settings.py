@@ -20,6 +20,13 @@ class Settings(BaseSettings):
     onboarding_model: str = "anthropic:claude-sonnet-4-6"
     embedding_model: str = "openai:text-embedding-3-small"
 
+    # Pipeline thresholds — see CLAUDE.md "Pre-filter gate" for budget math
+    prefilter_threshold: float = 0.6
+    analyzer_threshold: float = 0.7
+
+    # Pipeline state persistence
+    checkpoint_db_path: str = "./.checkpoints.sqlite"
+
 
 def get_settings() -> Settings:
     return Settings()
