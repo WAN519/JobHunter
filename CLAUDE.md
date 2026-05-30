@@ -58,13 +58,13 @@ Open-source Chrome Extension that automates job discovery, resume tailoring, and
 
 ---
 
-## Current Status (2026-05-28)
+## Current Status (2026-05-30)
 
-- **Phase:** Pre-build — architecture and schema designed, no code yet
-- **Done:** `profile.schema.json` and `profile.example.json` (Master Profile structure)
-- **Next:** Set up monorepo skeleton (Task #2), then Onboarding Agent (Task #1)
-- **Repo housekeeping:** `main.py` at root is leftover PyCharm boilerplate — delete during monorepo setup. `proposal.docx` and `WanLuo_intern.docx` are personal artifacts, must be gitignored before public push.
-- **Tracked tasks:** 13 milestones covering the full 3-week MVP (see `Plan` section)
+- **Phase:** MVP-complete. 12 of 13 tasks done; #12 (eval harness with golden JDs) deferred.
+- **Backend:** FastAPI + LangGraph pipeline (prefilter / analyzer / tailor / cover_letter), 4 OpenClaw-style skills, LLMProvider abstraction (Anthropic + Ollama + OpenAI-embed), 91 pytest tests passing. Endpoints: `/health`, `/api/onboard`, `/api/evaluate`.
+- **Extension:** Chrome Manifest V3 + React side panel with Onboarding / Matches / Detail / Settings views, LinkedIn content scripts with fallback selector chains, chrome.alarms batch scraping, `.docx` export via `chrome.downloads`. 41 vitest tests passing.
+- **Repo housekeeping done:** old `main.py` removed; `proposal.docx`, `WanLuo_intern.docx`, `profile.json`, `.env*`, `.venv/`, `dist/`, `node_modules/` all in `.gitignore`.
+- **Remaining:** Task #12 (golden-JD eval harness for prompt regression testing).
 
 ---
 
