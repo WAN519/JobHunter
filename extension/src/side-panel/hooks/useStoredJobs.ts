@@ -1,0 +1,52 @@
+import { useCallback, useEffect, useState } from 'react'
+import type { EvaluationResult, ScrapedJD } from '../../shared/types'
+
+export interface JobRow extends ScrapedJD {
+  evaluation?: EvaluationResult
+}
+
+const JD_PREFIX = 'jd:'
+const RESULT_PREFIX = 'result:'
+
+export function useStoredJobs() {
+  const [jobs, setJobs] = useState<JobRow[]>([])
+  const [loading, setLoading] = useState(true)
+
+  const refresh = useCallback(async () => {
+    setLoading(true)
+    const all = await chrome.storage.local.get(null)
+
+    const results = new Map<string, EvaluationResult>()
+    for (const [key, value] of Object.entries(all)) {
+      if (key.startsWith(RESULT_PREFIX)) {
+        results.set(key.slice(RESULT_PREFIX.length), value as EvaluationResult)
+      }
+    }
+
+    const rows: JobRow[] = []
+    for (const [key, value] of Object.entries(all)) {
+      if (key.startsWith(JD_PREFIX)) {
+        const jd = value as ScrapedJD
+        rows.push({ ...jd, evaluation: results.get(jd.jobId) })
+      }
+    }
+    // Newest scraped first
+    rows.sort((a, b) => (b.scrapedAt ?? '').localeCompare(a.scrapedAt ?? ''))
+    setJobs(rows)
+    setLoading(false)
+  }, [])
+
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
+
+  const saveEvaluation = useCallback(
+    async (jobId: string, evaluation: EvaluationResult) => {
+      await chrome.storage.local.set({ [`${RESULT_PREFIX}${jobId}`]: evaluation })
+      await refresh()
+    },
+    [refresh],
+  )
+
+  return { jobs, loading, refresh, saveEvaluation }
+}
