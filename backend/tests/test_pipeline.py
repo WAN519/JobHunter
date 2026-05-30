@@ -152,6 +152,109 @@ async def test_pipeline_passing_match_reaches_tailor():
     assert len(tailor_llm.calls) == 1
 
 
+async def test_pipeline_cover_letter_without_tailor_raises():
+    embed = FakeEmbeddingProvider([[1.0], [1.0]])
+    analyzer_llm = FakeLLMProvider(response_text="{}")
+    cover_letter_llm = FakeLLMProvider(response_text="{}")
+
+    with pytest.raises(ValueError, match="cover_letter_llm requires tailor_llm"):
+        build_pipeline(
+            analyzer_llm=analyzer_llm,
+            analyzer_model="fake",
+            cover_letter_llm=cover_letter_llm,
+            cover_letter_model="fake",
+            embedding_provider=embed,
+            embedding_model="fake",
+            prefilter_threshold=0.6,
+            analyzer_threshold=0.7,
+        )
+
+
+async def test_pipeline_full_flow_reaches_cover_letter():
+    embed = FakeEmbeddingProvider([[1.0, 0.0], [1.0, 0.0]])
+    analyzer_llm = FakeLLMProvider(response_text=_high_match_json())
+    tailor_response = json.dumps(
+        {
+            "selected_bullets": [
+                {
+                    "experience_id": "exp_test_hackathon",
+                    "bullet_id": "b_test_1",
+                    "original_text": "Shipped a multi-agent pipeline.",
+                    "tailored_text": "Shipped a multi-agent LangGraph pipeline.",
+                    "justification": "JD highlights LangGraph.",
+                }
+            ],
+            "summary": "Agentic AI engineer.",
+            "_warnings": [],
+        }
+    )
+    tailor_llm = FakeLLMProvider(response_text=tailor_response)
+    cover_letter_response = json.dumps(
+        {
+            "company_name": "Anthropic",
+            "role_title": "AI Engineer",
+            "opener": "Anthropic's posting caught my eye.",
+            "body_paragraphs": ["Body 1.", "Body 2."],
+            "closer": "Happy to discuss.",
+            "_warnings": [],
+        }
+    )
+    cover_letter_llm = FakeLLMProvider(response_text=cover_letter_response)
+
+    pipeline = build_pipeline(
+        analyzer_llm=analyzer_llm,
+        analyzer_model="fake-a",
+        tailor_llm=tailor_llm,
+        tailor_model="fake-t",
+        cover_letter_llm=cover_letter_llm,
+        cover_letter_model="fake-c",
+        embedding_provider=embed,
+        embedding_model="fake-emb",
+        prefilter_threshold=0.6,
+        analyzer_threshold=0.7,
+    )
+
+    final = await pipeline.ainvoke(
+        {"jd_text": SAMPLE_JD, "profile": SAMPLE_PROFILE}
+    )
+
+    assert final["status"] == "passed"
+    assert len(final["tailored_bullets"]) == 1
+    assert final["cover_letter"]["company_name"] == "Anthropic"
+    assert len(final["cover_letter"]["body_paragraphs"]) == 2
+    assert len(analyzer_llm.calls) == 1
+    assert len(tailor_llm.calls) == 1
+    assert len(cover_letter_llm.calls) == 1
+
+
+async def test_pipeline_rejected_analyzer_skips_tailor_and_cover_letter():
+    embed = FakeEmbeddingProvider([[1.0, 0.0], [1.0, 0.0]])
+    analyzer_llm = FakeLLMProvider(response_text=_low_match_json())
+    tailor_llm = FakeLLMProvider(response_text="should not be called")
+    cover_letter_llm = FakeLLMProvider(response_text="should not be called")
+
+    pipeline = build_pipeline(
+        analyzer_llm=analyzer_llm,
+        analyzer_model="fake",
+        tailor_llm=tailor_llm,
+        tailor_model="fake",
+        cover_letter_llm=cover_letter_llm,
+        cover_letter_model="fake",
+        embedding_provider=embed,
+        embedding_model="fake-emb",
+        prefilter_threshold=0.6,
+        analyzer_threshold=0.7,
+    )
+
+    final = await pipeline.ainvoke(
+        {"jd_text": SAMPLE_JD, "profile": SAMPLE_PROFILE}
+    )
+
+    assert final["status"] == "rejected_analyzer"
+    assert len(tailor_llm.calls) == 0
+    assert len(cover_letter_llm.calls) == 0
+
+
 async def test_pipeline_rejected_analyzer_does_not_call_tailor():
     embed = FakeEmbeddingProvider([[1.0, 0.0], [1.0, 0.0]])
     analyzer_llm = FakeLLMProvider(response_text=_low_match_json())

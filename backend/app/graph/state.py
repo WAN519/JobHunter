@@ -40,6 +40,10 @@ class PipelineState(TypedDict, total=False):
     tailor_summary: str
     tailor_warnings: list[str]
 
+    # Cover Letter outputs
+    cover_letter: dict[str, Any]
+    cover_letter_warnings: list[str]
+
     # Aggregated outputs
     status: Status
     total_cost_usd: float
