@@ -3,10 +3,14 @@ import { getHealth } from '../shared/api'
 import { JobDetail } from './components/JobDetail'
 import { MatchesList } from './components/MatchesList'
 import { Onboarding } from './components/Onboarding'
+import { Settings } from './components/Settings'
 import { useProfile } from './hooks/useProfile'
 import { useStoredJobs } from './hooks/useStoredJobs'
 
-type View = { kind: 'matches' } | { kind: 'detail'; jobId: string }
+type View =
+  | { kind: 'matches' }
+  | { kind: 'detail'; jobId: string }
+  | { kind: 'settings' }
 type HealthState =
   | { status: 'checking' }
   | { status: 'ok' }
@@ -70,7 +74,26 @@ export default function App() {
         }}
       >
         <strong style={{ fontSize: 16 }}>JobHunter</strong>
-        <BackendBadge state={health} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <button
+            onClick={() =>
+              setView((v) =>
+                v.kind === 'settings' ? { kind: 'matches' } : { kind: 'settings' },
+              )
+            }
+            style={{
+              background: 'none',
+              border: 'none',
+              color: '#0a66c2',
+              cursor: 'pointer',
+              padding: 0,
+              fontSize: 12,
+            }}
+          >
+            Settings
+          </button>
+          <BackendBadge state={health} />
+        </div>
       </header>
 
       {profileHook.state.kind === 'loading' && (
@@ -79,6 +102,10 @@ export default function App() {
 
       {profileHook.state.kind === 'missing' && (
         <Onboarding onComplete={profileHook.save} />
+      )}
+
+      {profileHook.state.kind === 'loaded' && view.kind === 'settings' && (
+        <Settings onBack={() => setView({ kind: 'matches' })} />
       )}
 
       {profileHook.state.kind === 'loaded' && view.kind === 'matches' && (

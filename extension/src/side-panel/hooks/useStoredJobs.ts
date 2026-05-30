@@ -38,6 +38,21 @@ export function useStoredJobs() {
 
   useEffect(() => {
     void refresh()
+    const handler = (
+      changes: Record<string, chrome.storage.StorageChange>,
+      areaName: string,
+    ) => {
+      if (areaName !== 'local') return
+      if (
+        Object.keys(changes).some(
+          (k) => k.startsWith(JD_PREFIX) || k.startsWith(RESULT_PREFIX),
+        )
+      ) {
+        void refresh()
+      }
+    }
+    chrome.storage.onChanged.addListener(handler)
+    return () => chrome.storage.onChanged.removeListener(handler)
   }, [refresh])
 
   const saveEvaluation = useCallback(

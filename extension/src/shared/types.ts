@@ -19,6 +19,13 @@ export interface ScrapedListing {
 export type ExtensionMessage =
   | { type: 'JD_DETAIL_SCRAPED'; payload: ScrapedJD }
   | { type: 'SEARCH_LISTINGS_SCRAPED'; payload: ScrapedListing[] }
+  | { type: 'BATCH_RUN_NOW' }
+
+export interface BatchRunResult {
+  searchUrlsScraped: number
+  newJdsOpened: number
+  errors: string[]
+}
 
 // --- Master profile (loose; full shape in profile.schema.json) ----------
 
