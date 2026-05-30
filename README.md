@@ -244,8 +244,8 @@ JobHunter/
 | 9 | chrome.alarms batch scraping + Settings UI | done |
 | 10 | Side-panel review UI (bullet diff + cover letter preview) | done |
 | 11 | `.docx` export via chrome.downloads | done |
-| 12 | Eval harness with golden JDs | pending |
-| 13 | README polish + demo gif | this |
+| 12 | Eval harness with golden JDs | done |
+| 13 | README polish + demo gif | done |
 
 Skip-listed (intentional, see CLAUDE.md):
 
@@ -269,17 +269,22 @@ Skip-listed (intentional, see CLAUDE.md):
 ## Development
 
 ```bash
-# Backend tests
+# Backend tests (mocked — no LLM calls, $0)
 cd backend
 uv run pytest -v
 
+# Live-LLM eval against six golden JDs (opt-in, ~$0.03/run)
+ANTHROPIC_API_KEY=... uv run python -m eval.run_eval
+
 # Extension tests
-cd extension
+cd ../extension
 npm run test
 
 # Extension dev mode (HMR for the side panel)
 npm run dev
 ```
+
+The eval suite (`backend/eval/`) hand-labels six JDs against the Jane Doe example profile across five regression dimensions: strong match, stage mismatch, off-domain reject, weak overlap, low-signal vague JD. Default `uv run pytest` does not invoke it; the harness is opt-in via `RUN_EVAL=1` or the `run_eval` CLI to keep CI free of LLM cost. Results land at `backend/eval/results/latest.md` as a Markdown table.
 
 Conventions covered in [CLAUDE.md](./CLAUDE.md):
 

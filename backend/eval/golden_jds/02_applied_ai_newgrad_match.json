@@ -1,0 +1,13 @@
+{
+  "id": "02_applied_ai_newgrad_match",
+  "title": "Applied AI Engineer (New Grad)",
+  "category": "strong_match",
+  "jd_text": "New-grad role on our customer-facing AI team. You'll build RAG features for our production support platform: pgvector retrieval, LLM orchestration with Anthropic and OpenAI, eval pipelines, and customer-impact instrumentation. Required: 0-1 year of experience, Python, fluency with at least one major LLM API (Anthropic/OpenAI), prior production deployment of an LLM-powered feature (internship counts), vector database familiarity. Plus: experience with agent frameworks. Based in SF, hybrid 3 days a week.",
+  "expected": {
+    "match_score_min": 0.75,
+    "match_score_max": 0.95,
+    "stage_alignment": "match",
+    "must_include_experience_id": "exp_acme_intern",
+    "must_match_skill_substring": "rag"
+  }
+}

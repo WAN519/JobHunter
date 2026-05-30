@@ -1,0 +1,13 @@
+{
+  "id": "01_agent_engineer_strong_match",
+  "title": "AI Engineer (Agents) — early career",
+  "category": "strong_match",
+  "jd_text": "We're building production agent systems on top of LLMs. You'll design and ship multi-agent pipelines using LangGraph, build evaluation harnesses, and own the Anthropic and OpenAI integrations. Required: 0-3 years experience, strong Python, hands-on LangGraph (or equivalent agent framework), comfort reading and writing prompts, familiarity with RAG architectures. Bonus: open-source contributions, hackathon wins. Location: SF or remote.",
+  "expected": {
+    "match_score_min": 0.78,
+    "match_score_max": 0.95,
+    "stage_alignment": "match",
+    "must_include_experience_id": "exp_demo_hackathon",
+    "must_match_skill_substring": "langgraph"
+  }
+}

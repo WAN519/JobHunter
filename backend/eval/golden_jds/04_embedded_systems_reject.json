@@ -1,0 +1,9 @@
+{
+  "id": "04_embedded_systems_reject",
+  "title": "Embedded Systems Engineer (C / RTOS)",
+  "category": "domain_reject",
+  "jd_text": "Build firmware for our low-power IoT device family. You'll own the BSP, write drivers, and bring up new hardware. Required: 3+ years C / C++ in embedded contexts, experience with an RTOS (FreeRTOS or Zephyr), real-time signal processing, ARM Cortex-M, hardware bring-up, JTAG debugging, oscilloscope-fluent. No remote (lab access required).",
+  "expected": {
+    "match_score_max": 0.25
+  }
+}

@@ -28,7 +28,7 @@ dist/
 .DS_Store
 
 # Eval outputs
-eval/results/
+backend/eval/results/
 
 # LangGraph checkpoints
 .checkpoints.sqlite*

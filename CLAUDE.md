@@ -60,11 +60,11 @@ Open-source Chrome Extension that automates job discovery, resume tailoring, and
 
 ## Current Status (2026-05-30)
 
-- **Phase:** MVP-complete. 12 of 13 tasks done; #12 (eval harness with golden JDs) deferred.
+- **Phase:** MVP-complete. All 13 tasks done.
 - **Backend:** FastAPI + LangGraph pipeline (prefilter / analyzer / tailor / cover_letter), 4 OpenClaw-style skills, LLMProvider abstraction (Anthropic + Ollama + OpenAI-embed), 91 pytest tests passing. Endpoints: `/health`, `/api/onboard`, `/api/evaluate`.
 - **Extension:** Chrome Manifest V3 + React side panel with Onboarding / Matches / Detail / Settings views, LinkedIn content scripts with fallback selector chains, chrome.alarms batch scraping, `.docx` export via `chrome.downloads`. 41 vitest tests passing.
 - **Repo housekeeping done:** old `main.py` removed; `proposal.docx`, `WanLuo_intern.docx`, `profile.json`, `.env*`, `.venv/`, `dist/`, `node_modules/` all in `.gitignore`.
-- **Remaining:** Task #12 (golden-JD eval harness for prompt regression testing).
+- **Eval:** `backend/eval/` — six hand-labeled JDs against `profile.example.json`, opt-in with `RUN_EVAL=1` (default `uv run pytest` does not invoke the live LLM).
 
 ---
 

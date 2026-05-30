@@ -1,0 +1,9 @@
+{
+  "id": "06_vague_jd_low_signal",
+  "title": "Software Engineer — generic posting",
+  "category": "low_signal",
+  "jd_text": "We're looking for talented engineers to join our team! You'll work on challenging problems with smart people in a fast-paced environment. Required: passion for technology, strong communication skills, team-player attitude, willingness to learn. Bonus: anything you bring to the table!",
+  "expected": {
+    "match_score_max": 0.55
+  }
+}

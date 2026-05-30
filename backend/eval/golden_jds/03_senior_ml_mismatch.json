@@ -1,0 +1,10 @@
+{
+  "id": "03_senior_ml_mismatch",
+  "title": "Senior ML Engineer — distributed training",
+  "category": "stage_mismatch",
+  "jd_text": "Senior role on our ML infrastructure team. 5+ years of production ML required. You'll design distributed training pipelines for our recommendation models, optimize GPU cluster utilization, and mentor junior engineers. Required: 5+ years post-PhD or 7+ years post-BS in ML systems, deep PyTorch internals, distributed training (FSDP / DeepSpeed / Megatron), Kubernetes, on-call rotation (1 week / month). Bonus: production experience with 100B+ parameter models.",
+  "expected": {
+    "match_score_max": 0.40,
+    "stage_alignment": "mismatch"
+  }
+}
