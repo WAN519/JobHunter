@@ -107,6 +107,7 @@ export default function App() {
           return (
             <JobDetail
               job={job}
+              profile={profileHook.state.profile}
               onBack={() => setView({ kind: 'matches' })}
             />
           )

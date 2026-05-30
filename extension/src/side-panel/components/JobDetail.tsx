@@ -1,14 +1,38 @@
+import { useState } from 'react'
+import { exportEvaluation } from '../../shared/docx'
+import type { Profile } from '../../shared/types'
 import type { JobRow } from '../hooks/useStoredJobs'
 import { BulletDiff } from './BulletDiff'
 import { CoverLetterPreview } from './CoverLetterPreview'
 
 interface Props {
   job: JobRow
+  profile: Profile
   onBack: () => void
 }
 
-export function JobDetail({ job, onBack }: Props) {
+export function JobDetail({ job, profile, onBack }: Props) {
   const ev = job.evaluation
+  const [exportState, setExportState] = useState<
+    | { kind: 'idle' }
+    | { kind: 'exporting' }
+    | { kind: 'done'; folder: string }
+    | { kind: 'error'; message: string }
+  >({ kind: 'idle' })
+
+  async function handleExport() {
+    if (!ev) return
+    setExportState({ kind: 'exporting' })
+    try {
+      const result = await exportEvaluation(profile, job, ev)
+      setExportState({ kind: 'done', folder: result.folder })
+    } catch (e) {
+      setExportState({
+        kind: 'error',
+        message: e instanceof Error ? e.message : String(e),
+      })
+    }
+  }
 
   return (
     <section style={{ padding: 16 }}>
@@ -67,13 +91,56 @@ export function JobDetail({ job, onBack }: Props) {
 
       {ev && ev.status === 'passed' && (
         <>
-          <div style={{ marginBottom: 16, fontSize: 12, color: '#666' }}>
+          <div style={{ marginBottom: 12, fontSize: 12, color: '#666' }}>
             <strong style={{ color: '#0a8500' }}>PASSED</strong>
             {ev.analyzer_score != null && (
               <> · score {ev.analyzer_score.toFixed(2)}</>
             )}
             {ev.stage_alignment && <> · {ev.stage_alignment}</>}
             <> · ${(ev.total_cost_usd ?? 0).toFixed(4)} spent</>
+          </div>
+
+          <div style={{ marginBottom: 16 }}>
+            <button
+              onClick={handleExport}
+              disabled={exportState.kind === 'exporting'}
+              style={{
+                padding: '6px 14px',
+                background: '#0a66c2',
+                color: 'white',
+                border: 'none',
+                borderRadius: 4,
+                cursor:
+                  exportState.kind === 'exporting' ? 'wait' : 'pointer',
+                fontSize: 13,
+              }}
+            >
+              {exportState.kind === 'exporting'
+                ? 'Exporting…'
+                : 'Export .docx'}
+            </button>
+            {exportState.kind === 'done' && (
+              <span
+                style={{
+                  marginLeft: 12,
+                  fontSize: 12,
+                  color: '#0a8500',
+                }}
+              >
+                Saved to ~/Downloads/{exportState.folder}/
+              </span>
+            )}
+            {exportState.kind === 'error' && (
+              <span
+                style={{
+                  marginLeft: 12,
+                  fontSize: 12,
+                  color: 'crimson',
+                }}
+              >
+                {exportState.message}
+              </span>
+            )}
           </div>
 
           {ev.tailored_bullets && ev.tailored_bullets.length > 0 && (
