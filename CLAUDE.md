@@ -54,25 +54,29 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 # JobHunter
 
-Open-source Chrome Extension that automates job discovery, resume tailoring, and cover-letter generation using a multi-agent LangGraph pipeline. Built primarily for the maintainer's own use (Wan Luo, MS Data Analytics @ Northeastern), but designed from day one to be usable by anyone with the same workflow needs.
+Open-source Chrome Extension that automates job discovery, resume tailoring, and cover-letter generation using a multi-agent LangGraph pipeline. Designed to be usable by any tech-role job seeker.
 
 ---
 
-## Current Status (2026-05-30)
+## Current Status (2026-12-01)
 
 - **Phase:** MVP-complete. All 13 tasks done.
-- **Backend:** FastAPI + LangGraph pipeline (prefilter / analyzer / tailor / cover_letter), 4 OpenClaw-style skills, LLMProvider abstraction (Anthropic + Ollama + OpenAI-embed), 91 pytest tests passing. Endpoints: `/health`, `/api/onboard`, `/api/evaluate`.
-- **Extension:** Chrome Manifest V3 + React side panel with Onboarding / Matches / Detail / Settings views, LinkedIn content scripts with fallback selector chains, chrome.alarms batch scraping, `.docx` export via `chrome.downloads`. 41 vitest tests passing.
-- **Repo housekeeping done:** old `main.py` removed; `proposal.docx`, `WanLuo_intern.docx`, `profile.json`, `.env*`, `.venv/`, `dist/`, `node_modules/` all in `.gitignore`.
+- **Backend:** FastAPI + LangGraph pipeline (prefilter / analyzer / tailor / cover_letter), 4 OpenClaw-style skills, LLMProvider abstraction (Anthropic + Ollama + OpenAI-embed), 135 pytest tests passing. Endpoints: `/health`, `/api/onboard`, `/api/onboard/file`, `/api/evaluate`, `/api/render-docx`, `/api/extract-text`.
+- **Extension:** Chrome Manifest V3 + React side panel with Onboarding / Matches / Detail / Settings views, LinkedIn + jobright.ai content scripts, chrome.alarms batch scraping, `.docx` export via `chrome.downloads`. 60 vitest tests passing.
+- **Repo housekeeping done:** `profile.json`, `*.docx`, `*.pdf`, `.env*`, `.venv/`, `dist/`, `node_modules/` all in `.gitignore`.
 - **Eval:** `backend/eval/` — six hand-labeled JDs against `profile.example.json`, opt-in with `RUN_EVAL=1` (default `uv run pytest` does not invoke the live LLM).
+- **Cover letter examples (2026-10-27):** approved letters live in `profile.cover_letter_examples` and ride in the cached profile prompt as few-shot style references (never a fact source). Added from Settings (paste) or JobDetail ("Save as example"). Retrieval-based selection (embed JD, pick nearest example) is deferred to v0.2, once there are enough examples to retrieve from.
+- **Job title edits (2026-10-27):** opt-in setting `allowTitleEdits` (default off). Tailor may propose same-function, same-level JD wording in `title_edits`; each needs an explicit tick in JobDetail before export. `experiences[].title` is never modified.
+- **One-page mode (2026-10-28):** opt-in setting `onePage`. Tailor also returns `drop_order` (unselected bullets, least relevant first); the extension keeps one bullet per work/internship job; `/api/render-docx` compacts margins (min 0.5"/0.7"), folds the AWARDS section into one line (`app/output/awards_compact.py`), drops inline award lines the section repeats ("Individual" ones stay), then drops bullets until `app/output/page_estimate.py` says it fits, pruning project titles left with no bullets. The estimate is a char-count model calibrated against Word (`FITS_ONE_PAGE = 0.975`) — re-calibrate if it misjudges. Only works on the original-.docx path.
+- **Tailored summary (2026-10-28):** Tailor's `summary` is a JD-tailored rewrite of `profile.summary` (≤45 words, profile facts only); export swaps it into the original .docx's Summary paragraph and JobDetail shows the before/after.
+- **Skills trim (2026-10-28):** Tailor returns `relevant_skills`; `app/output/skills_filter.py` keeps only matching items in each SKILLS line (whole-word match) and removes lines left empty, before one-page fitting — so skills give way before projects. Certification/award lines are exempt.
 
 ---
 
 ## Goals
 
-1. **Personal-use tool:** Maintainer's own job-hunt automation. Must actually work end-to-end, polished, low-friction.
-2. **Open-source showcase:** Will be public on GitHub (MIT license). Designed to be useful for any tech-role job seeker.
-3. **Resume showcase (secondary):** Project itself demonstrates agentic-AI engineering for the maintainer's intern job hunt. Influences tech choices toward recognizable buzzwords (LangGraph, multi-agent, embedding-based retrieval, eval harness) even when leaner alternatives exist.
+1. **Works end-to-end:** a daily job-hunt tool — polished, low-friction, no manual glue steps.
+2. **Open source:** public on GitHub (MIT license), useful for any tech-role job seeker.
 
 ---
 
@@ -141,7 +145,7 @@ Budget math at 600 JDs/month:
 | --- | --- | --- |
 | Extension | TypeScript + React + Vite + CRX plugin | Manifest V3, side panel |
 | Backend | Python 3.11+ + FastAPI | uvicorn for local dev |
-| Orchestration | LangGraph (Python) | Multi-agent state machine. Resume-value justification — see Goals #3 |
+| Orchestration | LangGraph (Python) | Multi-agent state machine |
 | LLM providers | Anthropic + Ollama (MVP); OpenAI (v0.2) | Abstracted behind `LLMProvider` interface |
 | Embeddings | OpenAI `text-embedding-3-small` | ~$0.02/1M tokens, effectively free for this volume |
 | Doc output | `docx` npm package | ATS-friendly single-column .docx, not PDF |
@@ -232,7 +236,7 @@ Tailor matches `atoms.tech` and `tags` against the JD, then rewrites the chosen 
 `bullets[].surface_priority` (`high` / `medium` / `low`):
 - `high`: Tailor always considers
 - `medium`: considered when relevant
-- `low`: surfaces only when JD strongly matches the bullet's domain (e.g., the maintainer's 5G telecom bullets surface only for telecom-adjacent roles)
+- `low`: surfaces only when JD strongly matches the bullet's domain (e.g., niche telecom bullets surface only for telecom-adjacent roles)
 
 ### 5. Open-source friendly defaults
 
@@ -304,7 +308,7 @@ Tracked as 13 tasks (see TaskList for live status).
 - Non-LinkedIn platforms (Greenhouse / Lever / Ashby)
 - Autofill of application forms
 - Multiple .docx templates
-- Multi-language (Chinese resume) — explicitly out of scope per maintainer
+- Multi-language (non-English resumes) — out of scope
 - Fully-automated submission (HITL stays mandatory)
 - Onboarding wizard beyond paste-JSON or paste-resume-text
 
@@ -345,15 +349,8 @@ Tracked as 13 tasks (see TaskList for live status).
 - **No emojis in code or shipped UI** unless explicitly requested.
 - **Verbose ≠ better:** README, prompts, and docs should be tight. Diagrams and tables over walls of text.
 
-### Pre-existing files
-
-- `main.py` — PyCharm boilerplate, delete on monorepo setup.
-- `proposal.docx` — original project proposal in Chinese, keep for reference but gitignore.
-- `WanLuo_intern.docx` — maintainer's resume, used to stress-test schema design, gitignore mandatory.
-- `.idea/` — PyCharm config, gitignore.
-
 ---
 
 ## Contact / Maintainer
 
-Wan Luo — luo.wan@northeastern.edu — github.com/WAN519
+Wan Luo — github.com/WAN519

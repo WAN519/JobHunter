@@ -1,9 +1,9 @@
 # JobHunter
 
-An open-source Chrome Extension that scrapes LinkedIn jobs, scores fit against your master profile, and writes tailored resume bullets + a 3-paragraph cover letter for every match — all driven by a LangGraph multi-agent pipeline, all on your machine.
+An open-source Chrome Extension that captures jobs from LinkedIn and jobright.ai, scores fit against your master profile, and writes a tailored resume + a short cover letter for every match — all driven by a LangGraph multi-agent pipeline, all on your machine.
 
 <!-- TODO: drop a 10-second demo.gif here showing:
-     Onboarding (paste resume) → Matches (auto-populated) → Evaluate (live LLM)
+     Onboarding (upload .docx/.pdf) → Matches (auto-populated) → Evaluate (live LLM)
      → Export .docx (files appear in ~/Downloads/JobHunter/...)
 -->
 
@@ -11,10 +11,11 @@ An open-source Chrome Extension that scrapes LinkedIn jobs, scores fit against y
 
 ## What it does
 
-1. While you browse LinkedIn job pages in Chrome, a content script silently captures the JD into local storage.
+1. While you browse LinkedIn or jobright.ai job pages in Chrome, a content script captures the JD into local storage and a cheap analyzer pass scores it.
 2. On a schedule (`chrome.alarms`), JobHunter also opens search-result URLs you configured in background tabs and harvests listings, then deep-scrapes the top-ranked ones.
 3. For any captured job, one click runs the JD through a four-node LangGraph pipeline (prefilter → analyzer → tailor → cover letter) on a local Python backend, then surfaces the result in the extension's side panel.
-4. Approve a result and JobHunter exports an ATS-friendly `resume.docx` plus `cover_letter.docx` to `~/Downloads/JobHunter/<Company>_<Role>_<jobId>/`.
+4. JobHunter exports `resume.docx` plus `cover_letter.docx` to `~/Downloads/JobHunter/<Company>_<Role>_<jobId>/`. If you onboarded with a `.docx`, the resume is **your own file edited in place** — tailored bullets, a JD-specific summary and a trimmed skills section swapped in, every font and margin kept.
+5. Review each change in the side panel (summary and bullet diffs, suggested titles, cover letter) before you apply.
 
 Nothing leaves your machine except the LLM calls — your profile and scraped JDs live in `chrome.storage.local`.
 
@@ -48,7 +49,7 @@ Then in Chrome:
 3. Click **Load unpacked** and pick `JobHunter/extension/dist/`
 4. Click the JobHunter toolbar icon to open the side panel
 
-First run shows an Onboarding screen — paste your resume text, and a one-shot LLM call turns it into a structured profile saved to `chrome.storage.local`.
+First run shows an Onboarding screen — upload your resume (`.docx` or `.pdf`) or paste the text, and a one-shot LLM call turns it into a structured profile saved to `chrome.storage.local`. Legacy `.doc` is not supported; save it as `.docx` or export to PDF first.
 
 ---
 
@@ -57,7 +58,7 @@ First run shows an Onboarding screen — paste your resume text, and a one-shot 
 ```mermaid
 flowchart TD
     subgraph Browser["Chrome"]
-        CS["Content script<br/>linkedin.com/jobs/*"]
+        CS["Content scripts<br/>LinkedIn + jobright.ai"]
         SW["Service worker<br/>chrome.alarms + batch"]
         SP["Side panel<br/>React UI"]
     end
@@ -70,7 +71,7 @@ flowchart TD
     end
 
     subgraph Backend["Python backend (FastAPI)"]
-        API["/api/onboard<br/>/api/evaluate"]
+        API["/api/onboard · /api/evaluate<br/>/api/render-docx · /api/extract-text"]
         Pipeline["LangGraph pipeline"]
         Skills["skills/ — SKILL.md prompts"]
         Providers["LLM providers"]
@@ -115,8 +116,8 @@ LLM prompts live as separate Markdown files under `backend/app/skills/<name>/SKI
 | --- | --- | --- |
 | `onboarding` | Resume text → structured profile JSON (conforms to `profile.schema.json`). | Sonnet 4.6 |
 | `analyzer` | JD + profile → match score (0–1), matched experience IDs, key gaps, stage alignment. | Haiku 4.5 |
-| `tailor` | Pick 4–6 strongest bullets for the JD, rewrite each in the candidate's writing style, never invent. | Sonnet 4.6 |
-| `cover_letter` | Weave tailored bullets into a 3-paragraph cover letter; banned-phrasing list prevents "passionate about" / "self-starter" tells. | Sonnet 4.6 |
+| `tailor` | Pick 4–6 strongest bullets and lightly edit them; rewrite the summary for the JD; list relevant skills; rank the rest for one-page trimming; optionally suggest same-level title wording. Never invents. | Sonnet 4.6 |
+| `cover_letter` | Weave tailored bullets into a short letter led by the JD's core function, styled after letters you approved (`cover_letter_examples`); banned-phrasing list prevents "passionate about" / "self-starter" tells. | Sonnet 4.6 |
 
 Editing a prompt is just editing the `.md`. Run the test suite to verify the loader still finds it.
 
@@ -131,7 +132,7 @@ Editing a prompt is just editing the `.md`. Run the test suite to verify the loa
 | Orchestration | LangGraph (Python) |
 | LLM | Anthropic Claude (Haiku 4.5 + Sonnet 4.6), with optional Ollama for local-only running |
 | Embeddings | OpenAI `text-embedding-3-small` or Ollama `nomic-embed-text` |
-| Output | `docx` (npm) for `.docx` generation, `chrome.downloads` for delivery |
+| Output | `python-docx` edits your original resume in place; `docx` (npm) for the cover letter and the fallback template; `chrome.downloads` for delivery |
 | Storage | `chrome.storage.local` (no external database) |
 | Testing | pytest (backend) + vitest + happy-dom (extension) |
 
@@ -185,8 +186,12 @@ ANALYZER_THRESHOLD=0.7
 
 - LinkedIn search URLs to harvest on schedule (one per line)
 - Batch interval (`chrome.alarms.periodInMinutes`, default 360 = 6h)
-- Max jobs per batch (default 20)
+- Max jobs per batch (default 6)
 - Tab dwell time (default 6000ms — gives the content script time to run)
+- **One-page resume** (off by default): tighten margins, fold awards into one line, then drop the bullets least relevant to the JD until the page estimate fits
+- **Suggest JD-worded job titles** (off by default): same function and level only; every suggestion needs your tick before export
+- **Cover letter examples**: upload or paste letters you approved; new letters copy their structure and tone, never their facts
+- **Replace resume**: re-run onboarding on a new file (examples are kept)
 
 Settings are stored in `chrome.storage.local` and reapplied to the alarm on extension load.
 
@@ -214,17 +219,18 @@ JobHunter/
 │   │   │   ├── tailor/SKILL.md
 │   │   │   ├── cover_letter/SKILL.md
 │   │   │   └── onboarding/SKILL.md
-│   │   └── onboarding/             resume → profile agent
-│   └── tests/                      pytest, 91 tests
+│   │   ├── onboarding/             resume → profile agent, .docx/.pdf text extraction
+│   │   └── output/                 in-place .docx editing, skills trim, awards fold, page estimate
+│   └── tests/                      pytest, 135 tests
 │
 └── extension/                      Chrome Extension (TS + React)
     ├── manifest (defined in vite.config.ts)
     ├── src/
     │   ├── service-worker/         background.ts + batch-runner.ts
-    │   ├── content-scripts/        linkedin.ts (DOM scraping)
+    │   ├── content-scripts/        linkedin.ts + jobright.ts (DOM scraping)
     │   ├── side-panel/             React UI (Matches / Detail / Settings / Onboarding)
     │   └── shared/                 api, types, docx, scrape, batch, settings
-    └── tests/                      vitest + happy-dom, 41 tests
+    └── tests/                      vitest + happy-dom, 60 tests
 ```
 
 ---
@@ -247,9 +253,11 @@ JobHunter/
 | 12 | Eval harness with golden JDs | done |
 | 13 | README polish + demo gif | done |
 
+Since the MVP: jobright.ai capture, in-place `.docx` export, JD-tailored summary, skills trim, one-page mode, cover letter examples, opt-in title suggestions.
+
 Skip-listed (intentional, see CLAUDE.md):
 
-- Non-LinkedIn platforms (Greenhouse / Lever / Ashby) — v0.2
+- Other job boards (Greenhouse / Lever / Ashby) — v0.2
 - Multi-language (Chinese resumes) — out of scope
 - Fully automated submission — human-in-the-loop stays mandatory
 - Multiple resume templates — single ATS-friendly template only
@@ -260,8 +268,10 @@ Skip-listed (intentional, see CLAUDE.md):
 
 - **LinkedIn ToS.** Scraping LinkedIn programmatically violates their Terms of Service. JobHunter sidesteps the worst risk by running inside *your own logged-in browser session* using content scripts (not headless Playwright bots), and rate-limits tab opens to roughly one every 6 seconds. Your account, your risk — use at your own discretion.
 - **DOM selectors drift.** LinkedIn changes its class names frequently. Each scraped field has a 3–5-selector fallback chain in `extension/src/shared/scrape/selectors.ts`; when something breaks, inspect the live DOM and prepend the new selector.
+- **One-page is an estimate.** python-docx has no layout engine, so page fit comes from a character-count model calibrated against Microsoft Word (`backend/app/output/page_estimate.py`). Unusual fonts or layouts can misjudge by a line — open the file before sending.
+- **jobright.ai layout.** The JD block is found by its section headings, not class names; a layout without the usual headings falls back to a looser guess.
 - **ATS variance.** The exported `.docx` is single-column, Calibri, native paragraph bullets, no tables — which works for most major ATS parsers (Greenhouse, Lever, Workday). Some boutique ATS still struggle. Always preview before submitting.
-- **Prompt calibration.** The skills haven't been tuned against a golden eval set yet (Task #12). Match scores have a calibration drift especially for ambiguous seniority. The `_warnings` field on every skill output flags self-uncertain decisions for review.
+- **Prompt calibration.** The golden-JD eval covers the analyzer only; tailor and cover-letter output are not yet evaluated automatically, so review them. Match scores drift for ambiguous seniority. The `_warnings` field on every skill output flags self-uncertain decisions for review.
 - **Service-worker lifecycle.** Chrome MV3 service workers can be killed during a batch run. `seen:<jobId>` is marked *before* the JD tab opens, so a crashed batch doesn't re-queue everything next cycle. The cost: a transient scrape failure isn't retried.
 
 ---
@@ -300,7 +310,7 @@ Issues and PRs welcome. Before opening one:
 
 - Read [CLAUDE.md](./CLAUDE.md) for project scope and conventions.
 - Run the full test suite (`pytest` and `npm run test`) and confirm green.
-- For prompt changes, include before/after eval output once Task #12 lands.
+- For prompt changes, include before/after eval output (`python -m eval.run_eval`).
 
 ---
 

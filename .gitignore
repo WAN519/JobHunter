@@ -2,10 +2,11 @@
 profile.json
 chrome.storage.local.dump
 
-# Personal artifacts
-WanLuo_intern.docx
-proposal.docx
+# Personal artifacts (resumes, cover letters, JDs)
 *.pdf
+!backend/tests/fixtures/*.pdf
+*.docx
+!backend/tests/fixtures/*.docx
 
 # Secrets
 .env
