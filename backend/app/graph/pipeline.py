@@ -102,15 +102,35 @@ def build_pipeline(
     return g.compile()
 
 
-def build_default_pipeline(checkpointer: Any = None):
-    """Wire providers and thresholds from settings/factory (production path)."""
+def build_default_pipeline(
+    checkpointer: Any = None,
+    *,
+    prefilter_threshold: float | None = None,
+    analyzer_threshold: float | None = None,
+    analyze_only: bool = False,
+):
+    """Wire providers and thresholds from settings/factory (production path).
+
+    `prefilter_threshold` / `analyzer_threshold` override the settings values
+    when provided — used by the "tailor anyway" path, which passes 0.0 to
+    bypass both gates so a user-chosen JD reaches tailor + cover_letter
+    regardless of match score.
+
+    `analyze_only=True` omits the tailor + cover_letter nodes (analyzer goes
+    straight to END). Used by batch discovery to find passing jobs cheaply
+    (Haiku only) — the expensive Sonnet tailoring runs later, on demand, for a
+    job the user actually picks.
+    """
     settings = get_settings()
     analyzer_llm, analyzer_model = get_llm_provider_and_model("analyzer")
-    tailor_llm, tailor_model = get_llm_provider_and_model("tailor")
-    cover_letter_llm, cover_letter_model = get_llm_provider_and_model(
-        "cover_letter"
-    )
     embedding_provider, embedding_model = get_embedding_provider_and_model()
+
+    tailor_llm = tailor_model = cover_letter_llm = cover_letter_model = None
+    if not analyze_only:
+        tailor_llm, tailor_model = get_llm_provider_and_model("tailor")
+        cover_letter_llm, cover_letter_model = get_llm_provider_and_model(
+            "cover_letter"
+        )
     return build_pipeline(
         analyzer_llm=analyzer_llm,
         analyzer_model=analyzer_model,
@@ -120,7 +140,15 @@ def build_default_pipeline(checkpointer: Any = None):
         cover_letter_model=cover_letter_model,
         embedding_provider=embedding_provider,
         embedding_model=embedding_model,
-        prefilter_threshold=settings.prefilter_threshold,
-        analyzer_threshold=settings.analyzer_threshold,
+        prefilter_threshold=(
+            settings.prefilter_threshold
+            if prefilter_threshold is None
+            else prefilter_threshold
+        ),
+        analyzer_threshold=(
+            settings.analyzer_threshold
+            if analyzer_threshold is None
+            else analyzer_threshold
+        ),
         checkpointer=checkpointer,
     )

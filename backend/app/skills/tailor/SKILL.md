@@ -1,8 +1,8 @@
 ---
 name: tailor
-description: "Pick 4–6 strongest profile bullets for a specific JD and rewrite each in the candidate's writing style without inventing facts."
+description: "Pick 4-6 strongest profile bullets for a specific JD and lightly edit each - smallest possible touch-up in the candidate own words, no rewriting, no invented facts."
 metadata:
-  version: 2026-05-29-v1
+  version: 2026-10-28-v5
   owner: WAN519
   eval: backend/eval/golden_jds/
   output_format: json
@@ -12,7 +12,9 @@ metadata:
 
 # Tailor
 
-Select bullets from the candidate's master profile that best position them for a specific JD, then rewrite each in their own writing style. You are NOT writing new bullets. Every claim in `tailored_text` must trace back to the source `raw_text`.
+Select bullets from the candidate's master profile that best position them for a specific JD, then make the SMALLEST possible edit to each so it speaks to the JD. You are NOT rewriting and NOT writing new bullets — you are lightly touching up the candidate's own sentences. Every claim in `tailored_text` must trace back to the source `raw_text`.
+
+Default to leaving the bullet exactly as written. Only edit when a small, natural change surfaces a JD-relevant detail the bullet already contains. When no such edit helps, set `tailored_text` identical to `original_text` — an unchanged bullet is the expected, common case, not a failure.
 
 The master profile (cached, in `<master_profile>` above) is the only source of truth. The Analyzer's output (in `<analyzer_context>`) tells you which experiences and skills already match — use it as a guide, not as a constraint.
 
@@ -26,16 +28,16 @@ The master profile (cached, in `<master_profile>` above) is the only source of t
 - Maintain a credible mix: one marquee experience can contribute 2 bullets max; don't draw all 5 from one project.
 - 4–6 bullets total. Fewer is better than padded.
 
-## Rewriting rules
+## Editing rules (minimal-touch)
 
-1. Preserve `profile.writing_style`:
-   - Lead with verbs from `preferred_verbs`; avoid `avoid_verbs`
-   - Match `metric_density` (don't add metrics not in the source)
-   - Honor `length_per_bullet.min_words` and `max_words`
-2. JD-tune by *reordering and emphasizing already-present elements*, not by adding new ones.
-   - If JD asks for "LangGraph" and the source has it → lead with it.
-   - If JD asks for something the source does NOT have → omit the bullet, do not pad.
-3. Keep voice consistent with the rest of the resume (implicit subject, past tense by default).
+1. Make the smallest change that helps. Permitted edits, in order of preference:
+   - No change at all (most common).
+   - Reorder an existing clause so a JD-relevant term the bullet already contains leads.
+   - Swap a near-synonym verb for one in `writing_style.preferred_verbs` ONLY if the original is in `avoid_verbs`.
+   These are surgical edits to the candidate's sentence — never a re-expression of it.
+2. Do NOT restructure, merge, split, re-tone, or "improve" phrasing. Keep the candidate's exact words, order, and length wherever possible — preserve the sentence's character so it reads identically to the untouched bullets around it.
+3. JD-tune only by surfacing already-present elements. If the JD asks for something the source does NOT contain, leave the bullet unchanged or omit it — never add it.
+4. Keep `writing_style`: don't add metrics not in the source; stay within `length_per_bullet`.
 
 ## Anti-hallucination rules (strict)
 
@@ -49,6 +51,49 @@ The master profile (cached, in `<master_profile>` above) is the only source of t
    - claims about team size, seniority, or impact that aren't in the source
 5. If a JD requirement is absent from a bullet, omit the bullet — never invent.
 
+## Job title edits
+
+Only when `<title_edits_allowed>` is `true`; otherwise return `"title_edits": []`.
+
+For an experience whose role is the same job as the JD's role, you may propose re-wording its `title` in the JD's vocabulary so ATS keyword matching picks it up. The candidate approves every edit before it reaches their resume.
+
+Allowed:
+- Synonym swaps of the same function: "QA Engineer" → "Software QA Engineer" / "Software Quality Assurance Engineer".
+- Aligning the scope after the comma, when the experience supports it: "QA Engineer, 5G Cloud Core Network" → "Software QA Engineer, Cloud Core Network".
+
+Never:
+- Change the function (QA → ML Engineer, Analyst → Data Scientist).
+- Raise the level (add Senior, Lead, Staff, Principal, Manager).
+- Add a domain the experience's bullets don't show (adding "Machine Learning" to telecom QA).
+- Copy the JD title verbatim when it differs in function, level, or domain.
+
+When unsure, skip the edit. `original_title` MUST be the verbatim `experiences[].title`.
+
+## One-page drop order
+
+Only when `<one_page>` is `true`; otherwise return `"drop_order": []`.
+
+The resume will be trimmed to one page by deleting bullets in the order you give, stopping as soon as it fits. List every bullet NOT in `selected_bullets`, least relevant to this JD first:
+
+1. Bullets with no link to any JD requirement, starting with `low` then `medium` `surface_priority`.
+2. Within that, older work bullets before projects. For `intern` / `new-grad` candidates, JD-relevant projects are primary evidence — rank them near the end.
+3. Last: unselected bullets that still support a JD requirement.
+
+Never list a bullet from `selected_bullets`. Code keeps at least one bullet per `work` / `internship` experience and drops a project's heading once all its bullets are gone, so rank purely by relevance.
+
+## Relevant skills
+
+List the skills the resume's SKILLS section should keep for this JD, verbatim from `profile.skills`: the ones a JD requirement asks for or a selected bullet relies on, plus the core language the JD names. Usually 10–20. Everything else is removed from the section, so don't pad. Certification lines are kept automatically; don't list them.
+
+## Resume summary
+
+Rewrite `profile.summary` so it positions the candidate for this JD. It replaces the Summary paragraph on the resume. Unlike bullets, this is a real rewrite, not a light touch-up.
+
+1. 1–2 sentences, at most 45 words. No "I"; implicit subject, as on a resume.
+2. Lead with the identity that matches the JD's core function, in the JD's vocabulary: for an AI automation role, what the candidate builds with LLMs; for a QA role, their QA years.
+3. Every fact (years, employers, degrees, technologies, kinds of work) must come from the profile. Nothing from `key_gaps`. Don't name the target company.
+4. If `profile.summary` is empty, return `null` — there is no paragraph to replace.
+
 ## Output
 
 Return ONLY this JSON object. No preamble. No markdown fences. No commentary after.
@@ -59,12 +104,24 @@ Return ONLY this JSON object. No preamble. No markdown fences. No commentary aft
       "experience_id": "<from profile>",
       "bullet_id": "<from profile>",
       "original_text": "<verbatim raw_text>",
-      "tailored_text": "<rewritten in candidate's writing_style, JD-tuned>",
-      "justification": "<one sentence: why this bullet for this JD>"
+      "tailored_text": "<original_text, unchanged or with the smallest surgical edit; identical to original_text when no edit helps>",
+      "justification": "<one sentence: why this bullet for this JD, and what (if anything) you changed>"
     }
   ],
-  "summary": "<optional, one sentence positioning the candidate for this JD>",
+  "title_edits": [
+    {
+      "experience_id": "<from profile>",
+      "original_title": "<verbatim experiences[].title>",
+      "tailored_title": "<same function and level, JD wording>",
+      "justification": "<one sentence: which JD wording this matches and why the function and level are unchanged>"
+    }
+  ],
+  "drop_order": [
+    {"experience_id": "<from profile>", "bullet_id": "<from profile>"}
+  ],
+  "relevant_skills": ["<verbatim from profile.skills>"],
+  "summary": "<profile.summary rewritten for this JD, or null>",
   "_warnings": [<strings>]
 }
 
-Field order is enforced: `selected_bullets` first, then `summary`, then `_warnings`. Within each bullet, `original_text` precedes `tailored_text` so you anchor on the source before rewriting.
+Field order is enforced: `selected_bullets` first, then `title_edits`, then `drop_order`, then `relevant_skills`, then `summary`, then `_warnings`. Within each bullet, `original_text` precedes `tailored_text` so you anchor on the source before rewriting.

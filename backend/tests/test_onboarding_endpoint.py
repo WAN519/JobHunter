@@ -1,12 +1,22 @@
 from __future__ import annotations
 
+import io
 import json
 
+from docx import Document
 from fastapi.testclient import TestClient
 
 from app.main import app
 
 from .helpers import FakeLLMProvider
+
+
+def _resume_docx() -> bytes:
+    doc = Document()
+    doc.add_paragraph("Jane Doe — Software Engineer")
+    buf = io.BytesIO()
+    doc.save(buf)
+    return buf.getvalue()
 
 
 def _valid_profile() -> dict:
@@ -34,7 +44,7 @@ def test_onboard_returns_200_with_profile(monkeypatch):
     )
 
     client = TestClient(app)
-    resp = client.post("/api/onboard", json={"resume_text": "Wan Luo, Seattle, ..."})
+    resp = client.post("/api/onboard", json={"resume_text": "Jane Doe, San Francisco, ..."})
 
     assert resp.status_code == 200
     body = resp.json()
@@ -62,6 +72,48 @@ def test_onboard_invalid_llm_output_returns_502(monkeypatch):
 
     assert resp.status_code == 502
     assert "LLM output unusable" in resp.json()["detail"]
+
+
+def test_onboard_file_docx_returns_200(monkeypatch):
+    fake = FakeLLMProvider(response_text=json.dumps(_valid_profile()))
+    monkeypatch.setattr(
+        "app.main.get_llm_provider_and_model",
+        lambda task: (fake, "fake-model"),
+    )
+
+    client = TestClient(app)
+    resp = client.post(
+        "/api/onboard/file",
+        files={
+            "file": (
+                "resume.docx",
+                _resume_docx(),
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            )
+        },
+    )
+
+    assert resp.status_code == 200
+    assert resp.json()["profile"]["version"] == "1.0"
+
+
+def test_onboard_file_unsupported_format_returns_422():
+    client = TestClient(app)
+    resp = client.post(
+        "/api/onboard/file",
+        files={"file": ("resume.doc", b"legacy bytes", "application/msword")},
+    )
+    assert resp.status_code == 422
+    assert "Legacy .doc" in resp.json()["detail"]
+
+
+def test_onboard_file_empty_upload_returns_422():
+    client = TestClient(app)
+    resp = client.post(
+        "/api/onboard/file",
+        files={"file": ("resume.pdf", b"", "application/pdf")},
+    )
+    assert resp.status_code == 422
 
 
 def test_onboard_surfaces_warnings(monkeypatch):

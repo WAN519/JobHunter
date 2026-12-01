@@ -23,6 +23,8 @@ class PipelineState(TypedDict, total=False):
     jd_url: str
     jd_id: str
     profile: dict[str, Any]
+    allow_title_edits: bool
+    one_page: bool
 
     # Prefilter (embedding cosine similarity) outputs
     prefilter_score: float
@@ -37,6 +39,9 @@ class PipelineState(TypedDict, total=False):
 
     # Tailor outputs
     tailored_bullets: list[dict[str, Any]]
+    title_edits: list[dict[str, Any]]
+    drop_order: list[dict[str, Any]]
+    relevant_skills: list[str]
     tailor_summary: str
     tailor_warnings: list[str]
 

@@ -46,6 +46,20 @@ def test_build_cover_letter_system_includes_profile():
     assert "exp_test_hackathon" in system
 
 
+def test_build_cover_letter_system_carries_approved_examples():
+    # Examples ride inside the cached profile block, so they cost cache-read
+    # tokens only and need no extra prompt plumbing.
+    profile = {
+        **SAMPLE_PROFILE,
+        "cover_letter_examples": [
+            {"role_title": "QA Engineer", "company": "Acme", "text": "EXAMPLE-LETTER-BODY"}
+        ],
+    }
+    system = build_cover_letter_system(profile)
+    profile_block = system[system.index("<master_profile>") :]
+    assert "EXAMPLE-LETTER-BODY" in profile_block
+
+
 def test_user_template_includes_all_inputs():
     rendered = COVER_LETTER_USER_TEMPLATE.format(
         analyzer_context="{}", tailored_bullets="[]", jd_text="JD"

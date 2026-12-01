@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -95,7 +95,7 @@ async def main() -> int:
     total = len(rows)
 
     lines = [
-        f"# Analyzer Eval — {datetime.utcnow().isoformat(timespec='seconds')}Z",
+        f"# Analyzer Eval — {datetime.now(timezone.utc).isoformat(timespec='seconds')}",
         "",
         f"Model: `{model}`  ",
         f"Cases: **{total}**  ·  Passed: **{passed} / {total}**  ·  ",

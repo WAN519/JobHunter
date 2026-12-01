@@ -42,9 +42,14 @@ def test_build_tailor_system_includes_profile():
 
 def test_user_template_wraps_jd_and_analyzer_context():
     rendered = TAILOR_USER_TEMPLATE.format(
-        analyzer_context='{"matched_experience_ids": ["x"]}', jd_text="JD"
+        analyzer_context='{"matched_experience_ids": ["x"]}',
+        title_edits_allowed="false",
+        one_page="false",
+        jd_text="JD",
     )
     assert "<analyzer_context>" in rendered
+    assert "<title_edits_allowed>false</title_edits_allowed>" in rendered
+    assert "<one_page>false</one_page>" in rendered
     assert "<jd>" in rendered
 
 
@@ -203,3 +208,79 @@ async def test_tailor_node_raises_on_invalid_json():
                 "key_gaps": [],
             }
         )
+
+def _response_with_title_edit(original_title: str = "Test Hackathon") -> str:
+    body = json.loads(_valid_tailor_response())
+    body["title_edits"] = [
+        {
+            "experience_id": "exp_test_hackathon",
+            "original_title": original_title,
+            "tailored_title": "Test Hackathon (AI Agents)",
+            "justification": "JD wording.",
+        }
+    ]
+    return json.dumps(body)
+
+
+async def _run_with_title_edit(allow: bool, original_title: str = "Test Hackathon"):
+    fake = FakeLLMProvider(response_text=_response_with_title_edit(original_title))
+    node = make_tailor_node(llm_provider=fake, llm_model="fake-model")
+    updates = await node(
+        {"jd_text": SAMPLE_JD, "profile": SAMPLE_PROFILE, "allow_title_edits": allow}
+    )
+    return fake, updates
+
+
+async def test_tailor_node_keeps_title_edits_when_allowed():
+    fake, updates = await _run_with_title_edit(allow=True)
+    assert "<title_edits_allowed>true</title_edits_allowed>" in (
+        fake.calls[0]["messages"][0].content
+    )
+    assert [e["tailored_title"] for e in updates["title_edits"]] == [
+        "Test Hackathon (AI Agents)"
+    ]
+    assert updates["tailor_warnings"] == []
+
+
+async def test_tailor_node_drops_title_edits_when_not_allowed():
+    fake, updates = await _run_with_title_edit(allow=False)
+    assert "<title_edits_allowed>false</title_edits_allowed>" in (
+        fake.calls[0]["messages"][0].content
+    )
+    assert updates["title_edits"] == []
+    assert any("not enabled" in w for w in updates["tailor_warnings"])
+
+
+async def test_tailor_node_drops_title_edit_not_anchored_on_profile_title():
+    _, updates = await _run_with_title_edit(allow=True, original_title="Made Up Title")
+    assert updates["title_edits"] == []
+    assert any("does not match profile" in w for w in updates["tailor_warnings"])
+
+
+async def _run_drop_order(one_page: bool, drop_order: list[dict]):
+    body = json.loads(_valid_tailor_response())
+    body["drop_order"] = drop_order
+    fake = FakeLLMProvider(response_text=json.dumps(body))
+    node = make_tailor_node(llm_provider=fake, llm_model="fake-model")
+    return await node(
+        {"jd_text": SAMPLE_JD, "profile": SAMPLE_PROFILE, "one_page": one_page}
+    )
+
+
+async def test_tailor_node_drop_order_excludes_selected_and_unknown_bullets():
+    updates = await _run_drop_order(
+        True,
+        [
+            {"experience_id": "exp_test_hackathon", "bullet_id": "b_test_1"},  # selected
+            {"experience_id": "exp_fake", "bullet_id": "b_fake"},
+        ],
+    )
+    assert updates["drop_order"] == []
+    assert any("unknown drop_order" in w for w in updates["tailor_warnings"])
+
+
+async def test_tailor_node_ignores_drop_order_when_one_page_is_off():
+    updates = await _run_drop_order(
+        False, [{"experience_id": "exp_test_hackathon", "bullet_id": "b_test_1"}]
+    )
+    assert updates["drop_order"] == []
