@@ -1,9 +1,21 @@
-import { chooseJobsToScrape, type ListingLike } from '../shared/batch'
+import { evaluate } from '../shared/api'
+import {
+  chooseJobsToScrape,
+  paginatedSearchUrls,
+  type ListingLike,
+} from '../shared/batch'
 import { loadSettings } from '../shared/settings'
-import type { BatchRunResult, ScrapedListing } from '../shared/types'
+import type {
+  BatchRunResult,
+  Profile,
+  ScrapedJD,
+  ScrapedListing,
+} from '../shared/types'
 
 const SEEN_PREFIX = 'seen:'
 const LISTING_PREFIX = 'listing:'
+const JD_PREFIX = 'jd:'
+const RESULT_PREFIX = 'result:'
 
 let inFlight = false
 
@@ -12,15 +24,29 @@ export async function runBatchScrape(): Promise<BatchRunResult> {
     return {
       searchUrlsScraped: 0,
       newJdsOpened: 0,
+      jobsEvaluated: 0,
+      jobsPassed: 0,
       errors: ['batch already running'],
     }
   }
   inFlight = true
   try {
-    return await doRun()
+    const result = await doRun()
+    await chrome.storage.local.set({
+      last_batch: { ...result, at: new Date().toISOString() },
+    })
+    return result
   } finally {
     inFlight = false
   }
+}
+
+const BATCH_MARKER = '#jh-batch'
+
+// Tag a URL so the content script knows it's a batch page (enables
+// auto-scroll). Skip if the URL already has a fragment.
+function withMarker(url: string): string {
+  return url.includes('#') ? url : url + BATCH_MARKER
 }
 
 async function doRun(): Promise<BatchRunResult> {
@@ -31,17 +57,25 @@ async function doRun(): Promise<BatchRunResult> {
     return {
       searchUrlsScraped: 0,
       newJdsOpened: 0,
+      jobsEvaluated: 0,
+      jobsPassed: 0,
       errors: ['no search URLs configured'],
     }
   }
 
-  // Phase 1: visit each search URL so the search-page content script can
-  // populate listing:<jobId> entries in chrome.storage.local.
+  // Phase 1: visit each search URL — paginated via &start=0,25,50,... so we
+  // cover many results without depending on scroll-loading a single page in a
+  // background tab (LinkedIn under-renders hidden tabs). Pages scale with the
+  // batch size; the content script still auto-scrolls each page for a few more.
+  const pages = Math.min(10, Math.max(1, Math.ceil(settings.maxJobsPerBatch / 12)))
+  const searchDwellMs = Math.max(settings.tabDwellMs, 8000)
   for (const url of settings.searchUrls) {
-    try {
-      await openBackgroundTab(url, settings.tabDwellMs)
-    } catch (e) {
-      errors.push(`search ${url}: ${stringifyErr(e)}`)
+    for (const pageUrl of paginatedSearchUrls(url, pages)) {
+      try {
+        await openBackgroundTab(withMarker(pageUrl), searchDwellMs)
+      } catch (e) {
+        errors.push(`search ${pageUrl}: ${stringifyErr(e)}`)
+      }
     }
   }
 
@@ -64,41 +98,103 @@ async function doRun(): Promise<BatchRunResult> {
     settings.maxJobsPerBatch,
   )
 
-  // Phase 3: open each JD tab. Mark as seen first so a crash mid-batch
-  // doesn't re-open everything next run.
-  const seenUpdates: Record<string, true> = {}
-  for (const listing of toScrape) {
-    seenUpdates[`${SEEN_PREFIX}${listing.jobId}`] = true
-  }
-  await chrome.storage.local.set(seenUpdates)
-
+  // Phase 3: open each JD tab. We mark jobs `seen` only AFTER a successful
+  // evaluation (in evaluateScraped) — not here — so a job whose description
+  // failed to load in time isn't burned and gets retried on the next run.
+  // Background tabs load + lazy-render the JD description slower than a
+  // foreground tab, and the scraper needs the full body (MIN_DESCRIPTION_LEN)
+  // before it stores jd:<id>. Give each JD at least 9s or many get closed
+  // before their description arrives and then can't be evaluated.
+  // LinkedIn rate-limits rapid job-page loads (the first loads, the rest come
+  // back empty), so space the JDs out: load one, then idle before the next so
+  // the limiter resets. Slow on purpose — keep Max jobs/batch small.
+  const jdDwellMs = Math.max(settings.tabDwellMs, 9000)
+  const JD_GAP_MS = 12000
   let opened = 0
-  for (const listing of toScrape) {
+  for (let i = 0; i < toScrape.length; i++) {
+    const listing = toScrape[i]
     try {
-      await openBackgroundTab(listing.jdUrl, settings.tabDwellMs)
+      await openBackgroundTab(withMarker(listing.jdUrl), jdDwellMs)
       opened += 1
     } catch (e) {
       errors.push(`jd ${listing.jobId}: ${stringifyErr(e)}`)
     }
+    if (i < toScrape.length - 1) await sleep(JD_GAP_MS)
   }
+
+  // Phase 4: auto-evaluate the freshly scraped JDs (analyzer-only — cheap
+  // Haiku pass) so passing jobs surface in Matches without manual clicks.
+  // Full Sonnet tailoring runs later, on demand, for jobs the user picks.
+  const { evaluated, passed } = await evaluateScraped(toScrape, errors)
 
   return {
     searchUrlsScraped: settings.searchUrls.length,
     newJdsOpened: opened,
+    jobsEvaluated: evaluated,
+    jobsPassed: passed,
     errors,
   }
 }
 
+async function evaluateScraped(
+  toScrape: ListingLike[],
+  errors: string[],
+): Promise<{ evaluated: number; passed: number }> {
+  const profile = (await chrome.storage.local.get('profile')).profile as
+    | Profile
+    | undefined
+  if (!profile) {
+    errors.push('skipped evaluation: no profile (complete onboarding first)')
+    return { evaluated: 0, passed: 0 }
+  }
+
+  let evaluated = 0
+  let passed = 0
+  for (const listing of toScrape) {
+    const jdKey = `${JD_PREFIX}${listing.jobId}`
+    const resultKey = `${RESULT_PREFIX}${listing.jobId}`
+    const seenKey = `${SEEN_PREFIX}${listing.jobId}`
+    const stored = await chrome.storage.local.get([jdKey, resultKey])
+    const jd = stored[jdKey] as ScrapedJD | undefined
+    if (stored[resultKey]) {
+      await chrome.storage.local.set({ [seenKey]: true }) // already done
+      continue
+    }
+    if (!jd?.description) continue // tab failed to scrape — leave unseen, retry
+
+    try {
+      const result = await evaluate(jd.description, profile, false, true)
+      // Mark seen only on success so failures retry on the next run.
+      await chrome.storage.local.set({ [resultKey]: result, [seenKey]: true })
+      evaluated += 1
+      if (result.status === 'passed') passed += 1
+    } catch (e) {
+      errors.push(`eval ${listing.jobId}: ${stringifyErr(e)}`)
+    }
+  }
+  return { evaluated, passed }
+}
+
 async function openBackgroundTab(url: string, dwellMs: number): Promise<void> {
-  const tab = await chrome.tabs.create({ url, active: false })
+  // Use an UNFOCUSED WINDOW, not a background tab. LinkedIn defers loading
+  // page content while document.hidden is true, so a hidden background tab
+  // never renders the JD body and nothing can be scraped. An unfocused window
+  // stays 'visible' per the Page Visibility API, so content loads normally —
+  // without stealing focus from whatever the user is doing.
+  const win = await chrome.windows.create({
+    url,
+    focused: false,
+    width: 1000,
+    height: 800,
+  })
   try {
     await sleep(dwellMs)
   } finally {
-    if (tab.id != null) {
+    if (win?.id != null) {
       try {
-        await chrome.tabs.remove(tab.id)
+        await chrome.windows.remove(win.id)
       } catch {
-        // tab may already be closed by the user; ignore
+        // window may already be closed; ignore
       }
     }
   }

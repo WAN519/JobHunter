@@ -11,6 +11,8 @@ const manifest = defineManifest({
   permissions: ['storage', 'alarms', 'downloads', 'sidePanel'],
   host_permissions: [
     'https://www.linkedin.com/*',
+    'https://jobright.ai/*',
+    'https://*.jobright.ai/*',
     'http://localhost/*',
   ],
 
@@ -23,6 +25,11 @@ const manifest = defineManifest({
     {
       matches: ['https://www.linkedin.com/jobs/*'],
       js: ['src/content-scripts/linkedin.ts'],
+      run_at: 'document_idle',
+    },
+    {
+      matches: ['https://jobright.ai/*', 'https://*.jobright.ai/*'],
+      js: ['src/content-scripts/jobright.ts'],
       run_at: 'document_idle',
     },
   ],

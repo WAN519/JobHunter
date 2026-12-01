@@ -11,6 +11,7 @@ type View =
   | { kind: 'matches' }
   | { kind: 'detail'; jobId: string }
   | { kind: 'settings' }
+  | { kind: 'replace-resume' }
 type HealthState =
   | { status: 'checking' }
   | { status: 'ok' }
@@ -46,7 +47,7 @@ function BackendBadge({ state }: { state: HealthState }) {
 export default function App() {
   const [health, setHealth] = useState<HealthState>({ status: 'checking' })
   const profileHook = useProfile()
-  const { jobs, saveEvaluation } = useStoredJobs()
+  const { jobs, saveEvaluation, removeJob } = useStoredJobs()
   const [view, setView] = useState<View>({ kind: 'matches' })
 
   useEffect(() => {
@@ -105,8 +106,32 @@ export default function App() {
       )}
 
       {profileHook.state.kind === 'loaded' && view.kind === 'settings' && (
-        <Settings onBack={() => setView({ kind: 'matches' })} />
+        <Settings
+          onBack={() => setView({ kind: 'matches' })}
+          profile={profileHook.state.profile}
+          onSaveProfile={profileHook.save}
+          onReplaceResume={() => setView({ kind: 'replace-resume' })}
+        />
       )}
+
+      {profileHook.state.kind === 'loaded' &&
+        view.kind === 'replace-resume' &&
+        (() => {
+          const previous = profileHook.state.profile
+          return (
+            <Onboarding
+              onCancel={() => setView({ kind: 'settings' })}
+              onComplete={async (next) => {
+                // Approved letters aren't part of the resume; carry them over.
+                await profileHook.save({
+                  ...next,
+                  cover_letter_examples: previous.cover_letter_examples,
+                })
+                setView({ kind: 'settings' })
+              }}
+            />
+          )
+        })()}
 
       {profileHook.state.kind === 'loaded' && view.kind === 'matches' && (
         <MatchesList
@@ -114,6 +139,7 @@ export default function App() {
           profile={profileHook.state.profile}
           onSelect={(jobId) => setView({ kind: 'detail', jobId })}
           saveEvaluation={saveEvaluation}
+          removeJob={removeJob}
         />
       )}
 
@@ -136,6 +162,7 @@ export default function App() {
               job={job}
               profile={profileHook.state.profile}
               onBack={() => setView({ kind: 'matches' })}
+              onSaveProfile={profileHook.save}
             />
           )
         })()}

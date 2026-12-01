@@ -2,10 +2,14 @@ import type { ScrapedJD } from '../types'
 import { JD_SELECTORS, querySelectorChain } from './selectors'
 
 const JOB_ID_RE = /\/jobs\/(?:view|collections\/[^/]+)\/(\d+)/
+// Split-view: /jobs/search/?currentJobId=123, /jobs/collections/recommended/?currentJobId=123
+const CURRENT_JOB_ID_RE = /[?&]currentJobId=(\d+)/
 
 export function extractJobIdFromUrl(url: string): string | null {
   const m = url.match(JOB_ID_RE)
-  return m ? m[1] : null
+  if (m) return m[1]
+  const c = url.match(CURRENT_JOB_ID_RE)
+  return c ? c[1] : null
 }
 
 function textOrEmpty(el: Element | null): string {

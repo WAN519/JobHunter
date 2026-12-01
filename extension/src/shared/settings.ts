@@ -7,13 +7,22 @@ export interface JobHunterSettings {
   batchIntervalMinutes: number
   maxJobsPerBatch: number
   tabDwellMs: number
+  // Let Tailor propose JD-worded job titles (same function, same level).
+  // Off by default: a title that doesn't match HR records can fail a
+  // background check, so users must opt in and approve each edit.
+  allowTitleEdits: boolean
+  // Trim the exported resume to one page: compact margins, then drop the
+  // bullets Tailor ranked least relevant to the JD.
+  onePage: boolean
 }
 
 export const DEFAULT_SETTINGS: JobHunterSettings = {
   searchUrls: [],
   batchIntervalMinutes: 360, // 6 hours
-  maxJobsPerBatch: 20,
+  maxJobsPerBatch: 6, // small on purpose — LinkedIn throttles rapid JD loads
   tabDwellMs: 6000,
+  allowTitleEdits: false,
+  onePage: false,
 }
 
 const SETTINGS_KEY = 'settings'

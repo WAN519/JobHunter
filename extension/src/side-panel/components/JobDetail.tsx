@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import { addExample, letterToText } from '../../shared/coverLetterExamples'
 import { exportEvaluation } from '../../shared/docx'
 import type { Profile } from '../../shared/types'
+import { useSettings } from '../hooks/useSettings'
 import type { JobRow } from '../hooks/useStoredJobs'
 import { BulletDiff } from './BulletDiff'
 import { CoverLetterPreview } from './CoverLetterPreview'
@@ -9,14 +11,47 @@ interface Props {
   job: JobRow
   profile: Profile
   onBack: () => void
+  onSaveProfile: (profile: Profile) => Promise<void>
 }
 
-export function JobDetail({ job, profile, onBack }: Props) {
+// Mirrors backend FITS_ONE_PAGE (app/output/page_estimate.py).
+const FITS_ONE_PAGE = 0.975
+
+function OnePageNote({
+  dropped,
+  estimatedPages,
+}: {
+  dropped: number
+  estimatedPages: number
+}) {
+  const removed = dropped > 0 ? `, ${dropped} least-relevant bullet(s) removed` : ''
+  if (estimatedPages <= FITS_ONE_PAGE) {
+    return <> · fitted to one page{removed}</>
+  }
+  return (
+    <span style={{ color: '#8b6914' }}>
+      {' '}
+      · may still exceed one page{removed} — check it in Word
+    </span>
+  )
+}
+
+export function JobDetail({ job, profile, onBack, onSaveProfile }: Props) {
   const ev = job.evaluation
+  const { settings } = useSettings()
+  // Title edits start unapproved: each one must be ticked before export.
+  const [approvedTitles, setApprovedTitles] = useState<Set<string>>(new Set())
+  const [savedExample, setSavedExample] = useState(false)
   const [exportState, setExportState] = useState<
     | { kind: 'idle' }
     | { kind: 'exporting' }
-    | { kind: 'done'; folder: string }
+    | {
+        kind: 'done'
+        folder: string
+        usedOriginal: boolean
+        dropped: number
+        estimatedPages: number | null
+      }
     | { kind: 'error'; message: string }
   >({ kind: 'idle' })
 
@@ -24,14 +59,47 @@ export function JobDetail({ job, profile, onBack }: Props) {
     if (!ev) return
     setExportState({ kind: 'exporting' })
     try {
-      const result = await exportEvaluation(profile, job, ev)
-      setExportState({ kind: 'done', folder: result.folder })
+      const approved = (ev.title_edits ?? []).filter((t) =>
+        approvedTitles.has(t.experience_id),
+      )
+      const result = await exportEvaluation(profile, job, ev, {
+        approvedTitleEdits: approved,
+        onePage: settings.onePage,
+      })
+      setExportState({
+        kind: 'done',
+        folder: result.folder,
+        usedOriginal: result.usedOriginal,
+        dropped: result.dropped,
+        estimatedPages: result.estimatedPages,
+      })
     } catch (e) {
       setExportState({
         kind: 'error',
         message: e instanceof Error ? e.message : String(e),
       })
     }
+  }
+
+  function toggleTitle(experienceId: string) {
+    setApprovedTitles((s) => {
+      const next = new Set(s)
+      if (next.has(experienceId)) next.delete(experienceId)
+      else next.add(experienceId)
+      return next
+    })
+  }
+
+  async function handleSaveExample() {
+    if (!ev?.cover_letter) return
+    await onSaveProfile(
+      addExample(profile, {
+        role_title: ev.cover_letter.role_title ?? job.title,
+        company: ev.cover_letter.company_name ?? job.company,
+        text: letterToText(ev.cover_letter),
+      }),
+    )
+    setSavedExample(true)
   }
 
   return (
@@ -128,6 +196,15 @@ export function JobDetail({ job, profile, onBack }: Props) {
                 }}
               >
                 Saved to ~/Downloads/{exportState.folder}/
+                {exportState.usedOriginal
+                  ? ' (your original .docx, lightly tailored)'
+                  : ' (generated template — original .docx not found)'}
+                {settings.onePage && exportState.estimatedPages != null && (
+                  <OnePageNote
+                    dropped={exportState.dropped}
+                    estimatedPages={exportState.estimatedPages}
+                  />
+                )}
               </span>
             )}
             {exportState.kind === 'error' && (
@@ -143,6 +220,33 @@ export function JobDetail({ job, profile, onBack }: Props) {
             )}
           </div>
 
+          {profile.summary && ev.tailor_summary && (
+            <>
+              <h3 style={{ fontSize: 14, marginBottom: 8 }}>Summary</h3>
+              <div
+                style={{
+                  border: '1px solid #e0e0e0',
+                  borderRadius: 4,
+                  padding: 12,
+                  marginBottom: 12,
+                }}
+              >
+                <small style={{ color: '#888', fontSize: 10, letterSpacing: 0.5 }}>
+                  ORIGINAL
+                </small>
+                <p style={{ margin: '4px 0 8px', color: '#666' }}>
+                  {profile.summary}
+                </p>
+                <small style={{ color: '#0a66c2', fontSize: 10, letterSpacing: 0.5 }}>
+                  TAILORED FOR THIS JD
+                </small>
+                <p style={{ margin: '4px 0', fontWeight: 500 }}>
+                  {ev.tailor_summary}
+                </p>
+              </div>
+            </>
+          )}
+
           {ev.tailored_bullets && ev.tailored_bullets.length > 0 && (
             <>
               <h3 style={{ fontSize: 14, marginBottom: 8 }}>
@@ -157,12 +261,70 @@ export function JobDetail({ job, profile, onBack }: Props) {
             </>
           )}
 
+          {ev.title_edits && ev.title_edits.length > 0 && (
+            <>
+              <h3 style={{ fontSize: 14, marginBottom: 4, marginTop: 16 }}>
+                Suggested job titles
+              </h3>
+              <p style={{ fontSize: 11, color: '#666', margin: '0 0 8px' }}>
+                Only ticked titles are used. Make sure each still matches what
+                your employer would confirm.
+              </p>
+              {ev.title_edits.map((t) => (
+                <label
+                  key={t.experience_id}
+                  style={{
+                    display: 'flex',
+                    gap: 8,
+                    alignItems: 'flex-start',
+                    border: '1px solid #e0e0e0',
+                    borderRadius: 4,
+                    padding: 12,
+                    marginBottom: 12,
+                    fontSize: 13,
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={approvedTitles.has(t.experience_id)}
+                    onChange={() => toggleTitle(t.experience_id)}
+                  />
+                  <span>
+                    <span style={{ color: '#666' }}>{t.original_title}</span>
+                    {' → '}
+                    <strong>{t.tailored_title}</strong>
+                    <br />
+                    <small style={{ color: '#888', fontStyle: 'italic' }}>
+                      Why: {t.justification}
+                    </small>
+                  </span>
+                </label>
+              ))}
+            </>
+          )}
+
           {ev.cover_letter && (
             <>
               <h3 style={{ fontSize: 14, marginBottom: 8, marginTop: 16 }}>
                 Cover letter
               </h3>
               <CoverLetterPreview letter={ev.cover_letter} />
+              <button
+                onClick={handleSaveExample}
+                disabled={savedExample}
+                style={{
+                  marginTop: 8,
+                  padding: '4px 10px',
+                  border: '1px solid #0a66c2',
+                  background: 'white',
+                  color: '#0a66c2',
+                  borderRadius: 4,
+                  cursor: savedExample ? 'default' : 'pointer',
+                  fontSize: 12,
+                }}
+              >
+                {savedExample ? 'Saved as example' : 'Save as example'}
+              </button>
             </>
           )}
 

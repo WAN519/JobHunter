@@ -36,6 +36,22 @@ describe('extractJobIdFromUrl', () => {
     ).toBe('987654321')
   })
 
+  it('extracts id from split-view search URL (currentJobId)', () => {
+    expect(
+      extractJobIdFromUrl(
+        'https://www.linkedin.com/jobs/search/?currentJobId=4012345678&keywords=ai',
+      ),
+    ).toBe('4012345678')
+  })
+
+  it('extracts id from split-view collections URL (currentJobId)', () => {
+    expect(
+      extractJobIdFromUrl(
+        'https://www.linkedin.com/jobs/collections/recommended/?currentJobId=555&foo=bar',
+      ),
+    ).toBe('555')
+  })
+
   it('returns null for unrelated URLs', () => {
     expect(extractJobIdFromUrl('https://www.linkedin.com/feed/')).toBeNull()
     expect(extractJobIdFromUrl('https://example.com/jobs/view/123')).toMatch(

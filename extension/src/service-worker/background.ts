@@ -1,6 +1,8 @@
+import { evaluate } from '../shared/api'
 import { loadSettings } from '../shared/settings'
 import type {
   ExtensionMessage,
+  Profile,
   ScrapedJD,
   ScrapedListing,
 } from '../shared/types'
@@ -81,8 +83,37 @@ async function setupAlarm(): Promise<void> {
 }
 
 async function saveScrapedJd(jd: ScrapedJD): Promise<void> {
-  await chrome.storage.local.set({ [`jd:${jd.jobId}`]: jd })
+  const key = `jd:${jd.jobId}`
+  const prev = (await chrome.storage.local.get(key))[key] as ScrapedJD | undefined
+  // A re-scrape that captured different text (e.g. after a scraper fix) makes
+  // the old score meaningless — clear it so autoEvaluate scores the new text.
+  if (prev && prev.description !== jd.description) {
+    await chrome.storage.local.remove(`result:${jd.jobId}`)
+  }
+  await chrome.storage.local.set({ [key]: jd })
   console.log('[JobHunter] saved JD', jd.jobId)
+  void autoEvaluate(jd)
+}
+
+// Auto-evaluate a job the moment it's scraped (analyzer-only, cheap Haiku) so
+// matches surface in Matches as the user browses LinkedIn — no manual click.
+// Foreground page loads are the only reliable way to get a JD body (LinkedIn
+// serves empty pages to automated background loads), so this rides on the
+// user's normal browsing. Skips if already evaluated or no profile yet.
+async function autoEvaluate(jd: ScrapedJD): Promise<void> {
+  if (!jd.description) return
+  const resultKey = `result:${jd.jobId}`
+  const stored = await chrome.storage.local.get([resultKey, 'profile'])
+  if (stored[resultKey]) return
+  const profile = stored.profile as Profile | undefined
+  if (!profile) return
+  try {
+    const result = await evaluate(jd.description, profile, false, true)
+    await chrome.storage.local.set({ [resultKey]: result })
+    console.log('[JobHunter] auto-evaluated', jd.jobId, result.status)
+  } catch (e) {
+    console.warn('[JobHunter] auto-eval failed', jd.jobId, e)
+  }
 }
 
 async function saveScrapedListings(listings: ScrapedListing[]): Promise<void> {

@@ -13,17 +13,17 @@ const PROFILE: Profile = {
   version: '1.0',
   meta: { career_stage: 'intern' },
   basic: {
-    name: 'Wan Luo',
-    email: 'luo.wan@northeastern.edu',
+    name: 'Jane Doe',
+    email: 'jane@example.com',
     location: 'Seattle, WA',
   },
   summary: 'MS student building agentic LLM systems.',
   experiences: [
     {
-      id: 'exp_retainiq',
+      id: 'exp_demobot',
       type: 'hackathon',
-      title: 'RetainIQ',
-      org: 'Workhuman Hackathon',
+      title: 'DemoBot',
+      org: 'TreeHacks',
       start: '2025-11',
       end: '2025-11',
       bullets: [
@@ -45,10 +45,10 @@ const PROFILE: Profile = {
       ],
     },
     {
-      id: 'exp_nokia',
+      id: 'exp_acme',
       type: 'work',
       title: 'Integration Engineer',
-      org: 'Nokia',
+      org: 'Acme Networks',
       start: '2018-04',
       end: '2023-01',
       bullets: [
@@ -64,7 +64,7 @@ const PROFILE: Profile = {
 
 const TAILORED: TailoredBullet[] = [
   {
-    experience_id: 'exp_retainiq',
+    experience_id: 'exp_demobot',
     bullet_id: 'b1',
     original_text: 'Original first bullet.',
     tailored_text: 'Tailored first bullet for the JD.',
@@ -100,8 +100,8 @@ describe('buildResumeDoc', () => {
   it('includes the candidate name and contact info', async () => {
     const doc = buildResumeDoc(PROFILE, [])
     const text = await docToText(doc)
-    expect(text).toContain('Wan Luo')
-    expect(text).toContain('luo.wan@northeastern.edu')
+    expect(text).toContain('Jane Doe')
+    expect(text).toContain('jane@example.com')
     expect(text).toContain('Seattle, WA')
   })
 
@@ -123,8 +123,21 @@ describe('buildResumeDoc', () => {
   it('keeps non-tailored experiences in the resume', async () => {
     const doc = buildResumeDoc(PROFILE, TAILORED)
     const text = await docToText(doc)
-    expect(text).toContain('Nokia')
+    expect(text).toContain('Acme Networks')
     expect(text).toContain('Spearheaded deep-log analysis')
+  })
+
+  it('uses an approved title edit in place of the profile title', async () => {
+    const doc = buildResumeDoc(PROFILE, [], [
+      {
+        experience_id: 'exp_demobot',
+        original_title: 'DemoBot',
+        tailored_title: 'DemoBot (AI Agents)',
+        justification: 'JD wording',
+      },
+    ])
+    const text = await docToText(doc)
+    expect(text).toContain('DemoBot (AI Agents)')
   })
 
   it('formats dates as MMM YYYY', async () => {
@@ -149,24 +162,34 @@ describe('buildCoverLetterDoc', () => {
   it('includes sender and signoff using profile name', async () => {
     const doc = buildCoverLetterDoc(PROFILE, COVER_LETTER)
     const text = await docToText(doc)
-    expect(text).toContain('Wan Luo')
+    expect(text).toContain('Jane Doe')
     expect(text).toContain('Sincerely,')
     expect(text).toContain('Dear Hiring Manager,')
   })
 
-  it('uses company name in recipient line when available', async () => {
+  it('puts the company in the recipient block and the role in a Re: line', async () => {
     const doc = buildCoverLetterDoc(PROFILE, COVER_LETTER)
     const text = await docToText(doc)
-    expect(text).toContain('Anthropic Hiring Team')
+    expect(text).toContain('Hiring Team')
+    expect(text).toContain('>Anthropic<')
+    expect(text).toContain('Re: AI Engineer')
   })
 
-  it('falls back to generic recipient when company_name is null', async () => {
+  it('joins available contact fields into one header line', async () => {
+    const doc = buildCoverLetterDoc(PROFILE, COVER_LETTER)
+    const text = await docToText(doc)
+    expect(text).toContain('Seattle, WA | jane@example.com')
+  })
+
+  it('omits company and Re: line when they are null', async () => {
     const doc = buildCoverLetterDoc(PROFILE, {
       ...COVER_LETTER,
       company_name: null,
+      role_title: null,
     })
     const text = await docToText(doc)
     expect(text).toContain('Hiring Team')
-    expect(text).not.toContain('null Hiring Team')
+    expect(text).not.toContain('null')
+    expect(text).not.toContain('Re: ')
   })
 })

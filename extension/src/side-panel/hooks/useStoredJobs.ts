@@ -63,5 +63,19 @@ export function useStoredJobs() {
     [refresh],
   )
 
-  return { jobs, loading, refresh, saveEvaluation }
+  const removeJob = useCallback(
+    async (jobId: string) => {
+      // Drop the job + its result and listing. Keep seen:<id> so batch
+      // discovery won't re-surface a job the user deliberately removed.
+      await chrome.storage.local.remove([
+        `${JD_PREFIX}${jobId}`,
+        `${RESULT_PREFIX}${jobId}`,
+        `listing:${jobId}`,
+      ])
+      await refresh()
+    },
+    [refresh],
+  )
+
+  return { jobs, loading, refresh, saveEvaluation, removeJob }
 }

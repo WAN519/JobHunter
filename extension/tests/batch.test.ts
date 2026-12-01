@@ -2,9 +2,37 @@ import { describe, expect, it } from 'vitest'
 
 import {
   chooseJobsToScrape,
+  paginatedSearchUrls,
   parseSearchUrls,
   type ListingLike,
 } from '../src/shared/batch'
+
+describe('paginatedSearchUrls', () => {
+  it('sets start=0,25,50 across pages', () => {
+    const urls = paginatedSearchUrls(
+      'https://www.linkedin.com/jobs/search/?keywords=ai',
+      3,
+    )
+    expect(urls).toHaveLength(3)
+    expect(urls[0]).toContain('start=0')
+    expect(urls[1]).toContain('start=25')
+    expect(urls[2]).toContain('start=50')
+    expect(urls[0]).toContain('keywords=ai')
+  })
+
+  it('overwrites an existing start param', () => {
+    const [first] = paginatedSearchUrls(
+      'https://www.linkedin.com/jobs/search/?keywords=ai&start=99',
+      1,
+    )
+    expect(first).toContain('start=0')
+    expect(first).not.toContain('start=99')
+  })
+
+  it('falls back to the original string when unparseable', () => {
+    expect(paginatedSearchUrls('not a url', 3)).toEqual(['not a url'])
+  })
+})
 
 describe('parseSearchUrls', () => {
   it('returns lines that are LinkedIn job URLs', () => {

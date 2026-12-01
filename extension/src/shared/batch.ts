@@ -16,6 +16,26 @@ export function parseSearchUrls(text: string): string[] {
     .filter((line) => LINKEDIN_JOB_URL_RE.test(line))
 }
 
+/**
+ * Expand a LinkedIn search URL into paginated variants via the `start` param
+ * (0, 25, 50, ...). LinkedIn renders ~25 results per page, so paging is more
+ * reliable than scroll-loading a single page in a background tab.
+ */
+export function paginatedSearchUrls(url: string, pages: number): string[] {
+  const n = Math.max(1, pages)
+  const out: string[] = []
+  for (let i = 0; i < n; i++) {
+    try {
+      const u = new URL(url)
+      u.searchParams.set('start', String(i * 25))
+      out.push(u.toString())
+    } catch {
+      return [url] // not a parseable URL — fall back to the original
+    }
+  }
+  return out
+}
+
 export function chooseJobsToScrape(
   listings: readonly ListingLike[],
   seenIds: ReadonlySet<string>,

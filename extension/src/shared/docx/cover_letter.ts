@@ -5,9 +5,12 @@ import { todayFormatted } from './format'
 
 const FONT = 'Calibri'
 
-function plain(text: string, opts: { bold?: boolean } = {}): Paragraph {
+function plain(
+  text: string,
+  opts: { bold?: boolean; after?: number } = {},
+): Paragraph {
   return new Paragraph({
-    spacing: { after: 160 },
+    spacing: { after: opts.after ?? 200 },
     children: [
       new TextRun({
         text,
@@ -19,23 +22,28 @@ function plain(text: string, opts: { bold?: boolean } = {}): Paragraph {
   })
 }
 
-function blank(): Paragraph {
-  return new Paragraph({ children: [new TextRun({ text: '' })] })
-}
-
-function senderBlock(profile: Profile): Paragraph[] {
-  const lines: string[] = [profile.basic.name]
-  if (profile.basic.location) lines.push(profile.basic.location)
-  if (profile.basic.email) lines.push(profile.basic.email)
-  const phone = (profile.basic as Record<string, unknown>).phone
-  if (typeof phone === 'string') lines.push(phone)
-  return lines.map(
-    (l) =>
-      new Paragraph({
-        alignment: AlignmentType.LEFT,
-        children: [new TextRun({ text: l, size: 22, font: FONT })],
-      }),
-  )
+// Centered name over a single " | "-joined contact line.
+function header(profile: Profile): Paragraph[] {
+  const basic = profile.basic as Record<string, unknown>
+  const contact = ['location', 'phone', 'email', 'linkedin', 'github']
+    .map((k) => basic[k])
+    .filter((v): v is string => typeof v === 'string' && v.trim() !== '')
+  return [
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 40 },
+      children: [
+        new TextRun({ text: profile.basic.name, bold: true, size: 32, font: FONT }),
+      ],
+    }),
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 360 },
+      children: [
+        new TextRun({ text: contact.join(' | '), size: 18, font: FONT }),
+      ],
+    }),
+  ]
 }
 
 export function buildCoverLetterDoc(
@@ -44,16 +52,19 @@ export function buildCoverLetterDoc(
 ): Document {
   const children: Paragraph[] = []
 
-  children.push(...senderBlock(profile))
-  children.push(blank())
-  children.push(plain(todayFormatted()))
-  children.push(blank())
+  children.push(...header(profile))
+  children.push(plain(todayFormatted(), { after: 240 }))
 
-  const recipientLine = letter.company_name
-    ? `${letter.company_name} Hiring Team`
-    : 'Hiring Team'
-  children.push(plain(recipientLine))
-  children.push(blank())
+  if (letter.company_name) {
+    children.push(plain('Hiring Team', { after: 0 }))
+    children.push(plain(letter.company_name, { after: 240 }))
+  } else {
+    children.push(plain('Hiring Team', { after: 240 }))
+  }
+
+  if (letter.role_title) {
+    children.push(plain(`Re: ${letter.role_title}`, { bold: true, after: 240 }))
+  }
 
   children.push(plain('Dear Hiring Manager,'))
 
@@ -61,11 +72,10 @@ export function buildCoverLetterDoc(
   for (const p of letter.body_paragraphs ?? []) {
     if (p.trim()) children.push(plain(p))
   }
-  if (letter.closer) children.push(plain(letter.closer))
+  if (letter.closer) children.push(plain(letter.closer, { after: 360 }))
 
-  children.push(blank())
-  children.push(plain('Sincerely,'))
-  children.push(plain(profile.basic.name))
+  children.push(plain('Sincerely,', { after: 0 }))
+  children.push(plain(profile.basic.name, { after: 0 }))
 
   return new Document({
     creator: 'JobHunter',
@@ -83,7 +93,8 @@ export function buildCoverLetterDoc(
       {
         properties: {
           page: {
-            margin: { top: 720, bottom: 720, left: 1080, right: 1080 },
+            size: { width: 12240, height: 15840 }, // US Letter
+            margin: { top: 1080, bottom: 1080, left: 1260, right: 1260 },
           },
         },
         children,

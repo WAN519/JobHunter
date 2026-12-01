@@ -24,6 +24,8 @@ export type ExtensionMessage =
 export interface BatchRunResult {
   searchUrlsScraped: number
   newJdsOpened: number
+  jobsEvaluated: number
+  jobsPassed: number
   errors: string[]
 }
 
@@ -45,12 +47,19 @@ export interface ProfileExperience {
   [key: string]: unknown
 }
 
+export interface CoverLetterExample {
+  role_title: string
+  company?: string | null
+  text: string
+}
+
 export interface Profile {
   version: string
   meta: { career_stage: string }
   basic: { name: string; email: string; location?: string | null }
   summary?: string | null
   experiences: ProfileExperience[]
+  cover_letter_examples?: CoverLetterExample[]
   [key: string]: unknown
 }
 
@@ -61,6 +70,13 @@ export interface TailoredBullet {
   bullet_id: string
   original_text: string
   tailored_text: string
+  justification: string
+}
+
+export interface TitleEdit {
+  experience_id: string
+  original_title: string
+  tailored_title: string
   justification: string
 }
 
@@ -87,6 +103,11 @@ export interface EvaluationResult {
   key_gaps?: string[] | null
   stage_alignment?: string | null
   tailored_bullets?: TailoredBullet[] | null
+  title_edits?: TitleEdit[] | null
+  /** One-page mode: unselected bullets, least relevant first. */
+  drop_order?: Array<{ experience_id: string; bullet_id: string }> | null
+  /** Skills the JD needs; the resume's SKILLS section keeps only these. */
+  relevant_skills?: string[] | null
   tailor_summary?: string | null
   tailor_warnings?: string[] | null
   cover_letter?: CoverLetter | null

@@ -10,6 +10,7 @@ import type {
   Profile,
   ProfileExperience,
   TailoredBullet,
+  TitleEdit,
 } from '../types'
 import { formatDateRange } from './format'
 
@@ -153,6 +154,7 @@ function selectBulletsForExperience(
 function experienceBlock(
   profile: Profile,
   tailoredBullets: TailoredBullet[],
+  titleEdits: TitleEdit[],
 ): Paragraph[] {
   const out: Paragraph[] = []
   if (profile.experiences.length === 0) return out
@@ -172,7 +174,9 @@ function experienceBlock(
     const bullets = selectBulletsForExperience(exp, tailoredByExp)
     if (bullets.length === 0) continue
 
-    const title = exp.title
+    const title =
+      titleEdits.find((t) => t.experience_id === exp.id)?.tailored_title ??
+      exp.title
     const org = exp.org
     const dateRange = formatDateRange(
       exp.start as string | undefined,
@@ -252,11 +256,12 @@ function skillsBlock(profile: Profile): Paragraph[] {
 export function buildResumeDoc(
   profile: Profile,
   tailoredBullets: TailoredBullet[],
+  titleEdits: TitleEdit[] = [],
 ): Document {
   const children: Paragraph[] = [
     ...nameHeader(profile),
     ...educationBlock(profile),
-    ...experienceBlock(profile, tailoredBullets),
+    ...experienceBlock(profile, tailoredBullets, titleEdits),
     ...skillsBlock(profile),
   ]
   return new Document({
