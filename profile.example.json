@@ -273,5 +273,13 @@
     "cover_letter_closer": null,
     "self_intro_short": null,
     "why_this_company":  null
-  }
+  },
+
+  "cover_letter_examples": [
+    {
+      "role_title": "AI Engineer Intern",
+      "company": "Example Corp",
+      "text": "I am applying for the AI Engineer Intern role at Example Corp. Through my M.S. in Computer Science at Stanford University, I have built a solid foundation in retrieval and agent systems, applied in a 4-agent LangGraph pipeline that won Best AI Tooling at TreeHacks.\n\nAt Acme AI, I shipped a RAG assistant over 50K customer-support documents using pgvector and Claude Sonnet, reducing average ticket resolution time from 14 minutes to 4 minutes for a beta cohort of 200+ enterprise users. I also authored streaming-response and retry support for the OpenRouter Python SDK, which was merged and is used by 2K+ weekly downloaders.\n\nI would welcome a conversation about how my RAG and agent work can support the Example Corp AI team."
+    }
+  ]
 }

@@ -159,6 +159,20 @@
         "why_this_company":    {"type": ["string", "null"]}
       },
       "additionalProperties": {"type": "string"}
+    },
+
+    "cover_letter_examples": {
+      "type": "array",
+      "description": "Full cover letters the user has approved. Fed to the Cover Letter node as style/structure exemplars, never as a source of facts.",
+      "items": {
+        "type": "object",
+        "required": ["role_title", "text"],
+        "properties": {
+          "role_title": {"type": "string"},
+          "company":    {"type": ["string", "null"]},
+          "text":       {"type": "string", "description": "Letter body only: opener through closer, paragraphs separated by blank lines"}
+        }
+      }
     }
   },
 
